@@ -1,7 +1,20 @@
-import tkinter as tk
 import random
 import re
+import tkinter as tk
 from tkinter import messagebox, ttk
+
+# Variables globales para la escala del gráfico (antes 140:100)
+MAX_CANTIDAD = 300.0
+MAX_PRECIO = 250.0
+PASO_CUADRICULA = 20
+
+# Límites de posición para Demanda, Oferta y Precio
+MIN_DEMANDA = 0.0 #DEFAULT: 60.0
+MAX_DEMANDA = MAX_CANTIDAD
+MIN_OFERTA = -MAX_CANTIDAD #DEFAULT: -20.0
+MAX_OFERTA = MAX_CANTIDAD #DEFAULT: 60.0
+MIN_PRECIO = 0.0 #DEFAULT: 10.0
+MAX_PRECIO_SLIDER = MAX_PRECIO
 
 
 class SimuladorEconomiaApp:
@@ -55,6 +68,13 @@ class SimuladorEconomiaApp:
     self.oferta_base = tk.DoubleVar(value=20.0)
     self.precio_actual = tk.DoubleVar(value=40.0)
     self.pendiente = 1.0
+
+    # Estado para arrastre directo sobre el canvas y control de sincronización
+    self._sincronizando_entrada = False
+    self._elemento_arrastrado = None
+    self._ultimo_x_arrastre = None
+    self._ultimo_y_arrastre = None
+    self._plot_geom = None
 
     # Preguntas generales de economía con retroalimentación específica por error
     self.preguntas = [
@@ -207,304 +227,710 @@ class SimuladorEconomiaApp:
     ]
 
     # Banco ampliado: 30 preguntas en total, con retroalimentación.
-    self.preguntas.extend([{'tema': 'Ley de la demanda',
-  'pregunta': 'Si el precio de las entradas de cine baja y todo lo demás se mantiene, ¿qué ocurre?',
-  'opciones': ['Aumenta la cantidad demandada.',
-               'La demanda se desplaza a la izquierda.',
-               'Disminuye la oferta.'],
-  'correcta': 0,
-  'retro_ok': 'Una baja del precio aumenta la cantidad demandada; es un movimiento sobre la curva '
-              'de demanda.',
-  'retro_error': ['',
-                  'Revisa el concepto: Una baja del precio aumenta la cantidad demandada; es un '
-                  'movimiento sobre la curva de demanda.',
-                  'Revisa el concepto: Una baja del precio aumenta la cantidad demandada; es un '
-                  'movimiento sobre la curva de demanda.']},
- {'tema': 'Ley de la oferta',
-  'pregunta': 'Si sube el precio del pan, manteniéndose los costos, ¿cómo suelen responder los '
-              'productores?',
-  'opciones': ['Disminuye la oferta completa.',
-               'Aumenta la cantidad ofertada.',
-               'La demanda se desplaza a la derecha.'],
-  'correcta': 1,
-  'retro_ok': 'Un precio más alto incentiva una mayor cantidad ofertada, sin desplazar la curva de '
-              'oferta.',
-  'retro_error': ['Revisa el concepto: Un precio más alto incentiva una mayor cantidad ofertada, '
-                  'sin desplazar la curva de oferta.',
-                  '',
-                  'Revisa el concepto: Un precio más alto incentiva una mayor cantidad ofertada, '
-                  'sin desplazar la curva de oferta.']},
- {'tema': 'Bienes sustitutos',
-  'pregunta': 'Si aumenta el precio del té y el café es un sustituto cercano, ¿qué puede pasar con '
-              'la demanda de café?',
-  'opciones': ['Disminuye.', 'No puede cambiar.', 'Aumenta.'],
-  'correcta': 2,
-  'retro_ok': 'Al encarecerse un sustituto, algunos consumidores pasan a comprar café y su demanda '
-              'aumenta.',
-  'retro_error': ['Revisa el concepto: Al encarecerse un sustituto, algunos consumidores pasan a '
-                  'comprar café y su demanda aumenta.',
-                  'Revisa el concepto: Al encarecerse un sustituto, algunos consumidores pasan a '
-                  'comprar café y su demanda aumenta.',
-                  '']},
- {'tema': 'Bienes complementarios',
-  'pregunta': 'Si sube mucho el precio de las impresoras, ¿qué puede suceder con la demanda de '
-              'tinta compatible?',
-  'opciones': ['Disminuye.',
-               'Aumenta necesariamente.',
-               'Solo cambia la cantidad ofertada de tinta.'],
-  'correcta': 0,
-  'retro_ok': 'Impresoras y tinta son complementarios: si se compran menos impresoras, puede caer '
-              'la demanda de tinta.',
-  'retro_error': ['',
-                  'Revisa el concepto: Impresoras y tinta son complementarios: si se compran menos '
-                  'impresoras, puede caer la demanda de tinta.',
-                  'Revisa el concepto: Impresoras y tinta son complementarios: si se compran menos '
-                  'impresoras, puede caer la demanda de tinta.']},
- {'tema': 'Costos de producción',
-  'pregunta': 'Una sequía eleva el costo de producir verduras. ¿Qué ocurre con su oferta?',
-  'opciones': ['Se desplaza a la derecha.',
-               'Se desplaza a la izquierda.',
-               'Aumenta la cantidad demandada.'],
-  'correcta': 1,
-  'retro_ok': 'Un aumento del costo de producción reduce la oferta a cada precio y desplaza su '
-              'curva a la izquierda.',
-  'retro_error': ['Revisa el concepto: Un aumento del costo de producción reduce la oferta a cada '
-                  'precio y desplaza su curva a la izquierda.',
-                  '',
-                  'Revisa el concepto: Un aumento del costo de producción reduce la oferta a cada '
-                  'precio y desplaza su curva a la izquierda.']},
- {'tema': 'Tecnología y oferta',
-  'pregunta': 'Una máquina permite fabricar zapatos con menos recursos. ¿Qué efecto es esperable?',
-  'opciones': ['Caída de la demanda.',
-               'Movimiento sobre la misma curva de oferta.',
-               'Aumento de la oferta.'],
-  'correcta': 2,
-  'retro_ok': 'Una mejora tecnológica reduce costos y permite ofrecer más a cada precio.',
-  'retro_error': ['Revisa el concepto: Una mejora tecnológica reduce costos y permite ofrecer más '
-                  'a cada precio.',
-                  'Revisa el concepto: Una mejora tecnológica reduce costos y permite ofrecer más '
-                  'a cada precio.',
-                  '']},
- {'tema': 'Expectativas de consumidores',
-  'pregunta': 'Si las personas esperan que mañana suba mucho el precio de un producto, ¿qué puede '
-              'ocurrir hoy?',
-  'opciones': ['Aumenta su demanda actual.',
-               'Disminuye necesariamente su oferta actual.',
-               'Se reduce automáticamente su precio actual.'],
-  'correcta': 0,
-  'retro_ok': 'La expectativa de aumentos futuros puede incentivar compras anticipadas y elevar la '
-              'demanda de hoy.',
-  'retro_error': ['',
-                  'Revisa el concepto: La expectativa de aumentos futuros puede incentivar compras '
-                  'anticipadas y elevar la demanda de hoy.',
-                  'Revisa el concepto: La expectativa de aumentos futuros puede incentivar compras '
-                  'anticipadas y elevar la demanda de hoy.']},
- {'tema': 'Cantidad demandada y demanda',
-  'pregunta': '¿Cuál de estos cambios desplaza la curva de demanda de un bien normal?',
-  'opciones': ['Una reducción de su propio precio.',
-               'Un aumento del ingreso de los consumidores.',
-               'Un alza de su propio precio.'],
-  'correcta': 1,
-  'retro_ok': 'Para un bien normal, un mayor ingreso aumenta la demanda; cambiar su precio solo '
-              'mueve el punto sobre la curva.',
-  'retro_error': ['Revisa el concepto: Para un bien normal, un mayor ingreso aumenta la demanda; '
-                  'cambiar su precio solo mueve el punto sobre la curva.',
-                  '',
-                  'Revisa el concepto: Para un bien normal, un mayor ingreso aumenta la demanda; '
-                  'cambiar su precio solo mueve el punto sobre la curva.']},
- {'tema': 'Equilibrio de mercado',
-  'pregunta': 'En un mercado competitivo, el precio de equilibrio se ubica donde...',
-  'opciones': ['La cantidad ofertada es cero.',
-               'La demanda siempre es máxima.',
-               'La cantidad demandada iguala a la ofertada.'],
-  'correcta': 2,
-  'retro_ok': 'En el equilibrio coinciden los planes de compra y venta: Qd = Qs.',
-  'retro_error': ['Revisa el concepto: En el equilibrio coinciden los planes de compra y venta: Qd '
-                  '= Qs.',
-                  'Revisa el concepto: En el equilibrio coinciden los planes de compra y venta: Qd '
-                  '= Qs.',
-                  '']},
- {'tema': 'Escasez',
-  'pregunta': 'Cuando Qd es mayor que Qs al precio vigente, existe...',
-  'opciones': ['Escasez.', 'Excedente.', 'Equilibrio.'],
-  'correcta': 0,
-  'retro_ok': 'Si se quiere comprar más de lo que se ofrece, hay escasez.',
-  'retro_error': ['',
-                  'Revisa el concepto: Si se quiere comprar más de lo que se ofrece, hay escasez.',
-                  'Revisa el concepto: Si se quiere comprar más de lo que se ofrece, hay '
-                  'escasez.']},
- {'tema': 'Excedente',
-  'pregunta': 'Cuando Qs es mayor que Qd al precio vigente, existe...',
-  'opciones': ['Escasez.', 'Excedente.', 'Igualdad de cantidades.'],
-  'correcta': 1,
-  'retro_ok': 'Si los productores ofrecen más de lo que se compra, queda un excedente.',
-  'retro_error': ['Revisa el concepto: Si los productores ofrecen más de lo que se compra, queda '
-                  'un excedente.',
-                  '',
-                  'Revisa el concepto: Si los productores ofrecen más de lo que se compra, queda '
-                  'un excedente.']},
- {'tema': 'Ajuste de precios',
-  'pregunta': 'Si hay excedente en un mercado competitivo, ¿hacia dónde tendería el precio?',
-  'opciones': ['A subir indefinidamente.', 'A mantenerse por definición.', 'A bajar.'],
-  'correcta': 2,
-  'retro_ok': 'Un excedente presiona el precio hacia abajo hasta acercarse al equilibrio, si los '
-              'precios son flexibles.',
-  'retro_error': ['Revisa el concepto: Un excedente presiona el precio hacia abajo hasta acercarse '
-                  'al equilibrio, si los precios son flexibles.',
-                  'Revisa el concepto: Un excedente presiona el precio hacia abajo hasta acercarse '
-                  'al equilibrio, si los precios son flexibles.',
-                  '']},
- {'tema': 'Ajuste de precios',
-  'pregunta': 'Si hay escasez en un mercado competitivo y los precios son flexibles, ¿qué '
-              'tendencia aparece?',
-  'opciones': ['El precio tiende a subir.', 'El precio tiende a bajar.', 'La oferta desaparece.'],
-  'correcta': 0,
-  'retro_ok': 'La escasez genera presión alcista sobre el precio, acercando Qd y Qs.',
-  'retro_error': ['',
-                  'Revisa el concepto: La escasez genera presión alcista sobre el precio, '
-                  'acercando Qd y Qs.',
-                  'Revisa el concepto: La escasez genera presión alcista sobre el precio, '
-                  'acercando Qd y Qs.']},
- {'tema': 'Desplazamientos simultáneos',
-  'pregunta': 'Si aumenta la demanda y la oferta no cambia, ¿qué ocurre normalmente con el precio '
-              'y la cantidad de equilibrio?',
-  'opciones': ['Ambos disminuyen.',
-               'Ambos aumentan.',
-               'El precio disminuye y la cantidad aumenta.'],
-  'correcta': 1,
-  'retro_ok': 'Con oferta constante, una demanda mayor eleva tanto el precio como la cantidad de '
-              'equilibrio.',
-  'retro_error': ['Revisa el concepto: Con oferta constante, una demanda mayor eleva tanto el '
-                  'precio como la cantidad de equilibrio.',
-                  '',
-                  'Revisa el concepto: Con oferta constante, una demanda mayor eleva tanto el '
-                  'precio como la cantidad de equilibrio.']},
- {'tema': 'Desplazamientos simultáneos',
-  'pregunta': 'Si aumenta la oferta y la demanda permanece igual, ¿qué ocurre normalmente?',
-  'opciones': ['Suben precio y cantidad.',
-               'Sube el precio y baja la cantidad.',
-               'Baja el precio y aumenta la cantidad.'],
-  'correcta': 2,
-  'retro_ok': 'Una oferta mayor, con demanda constante, reduce el precio y eleva la cantidad de '
-              'equilibrio.',
-  'retro_error': ['Revisa el concepto: Una oferta mayor, con demanda constante, reduce el precio y '
-                  'eleva la cantidad de equilibrio.',
-                  'Revisa el concepto: Una oferta mayor, con demanda constante, reduce el precio y '
-                  'eleva la cantidad de equilibrio.',
-                  '']},
- {'tema': 'Desplazamiento de la demanda',
-  'pregunta': 'Una campaña publicitaria muy efectiva aumenta las preferencias por un producto. '
-              '¿Qué se desplaza?',
-  'opciones': ['La demanda hacia la derecha.',
-               'La oferta hacia la izquierda.',
-               'Solo la cantidad ofertada.'],
-  'correcta': 0,
-  'retro_ok': 'Al cambiar los gustos, aumenta la demanda a cada precio y se desplaza toda su '
-              'curva.',
-  'retro_error': ['',
-                  'Revisa el concepto: Al cambiar los gustos, aumenta la demanda a cada precio y '
-                  'se desplaza toda su curva.',
-                  'Revisa el concepto: Al cambiar los gustos, aumenta la demanda a cada precio y '
-                  'se desplaza toda su curva.']},
- {'tema': 'Oferta y clima',
-  'pregunta': 'Una cosecha excepcionalmente buena incrementa la producción de trigo. ¿Qué efecto '
-              'es más probable?',
-  'opciones': ['Disminución de la demanda.', 'Aumento de la oferta.', 'Alza necesaria del precio.'],
-  'correcta': 1,
-  'retro_ok': 'Una cosecha abundante incrementa la cantidad disponible a cada precio: aumenta la '
-              'oferta.',
-  'retro_error': ['Revisa el concepto: Una cosecha abundante incrementa la cantidad disponible a '
-                  'cada precio: aumenta la oferta.',
-                  '',
-                  'Revisa el concepto: Una cosecha abundante incrementa la cantidad disponible a '
-                  'cada precio: aumenta la oferta.']},
- {'tema': 'Precio máximo',
-  'pregunta': 'Un precio máximo obligatorio fijado por debajo del equilibrio suele producir...',
-  'opciones': ['Un excedente.', 'Ningún efecto.', 'Escasez.'],
-  'correcta': 2,
-  'retro_ok': 'Un techo de precio bajo el equilibrio hace que Qd supere a Qs y genera escasez.',
-  'retro_error': ['Revisa el concepto: Un techo de precio bajo el equilibrio hace que Qd supere a '
-                  'Qs y genera escasez.',
-                  'Revisa el concepto: Un techo de precio bajo el equilibrio hace que Qd supere a '
-                  'Qs y genera escasez.',
-                  '']},
- {'tema': 'Precio mínimo',
-  'pregunta': 'Un precio mínimo obligatorio fijado por encima del equilibrio suele producir...',
-  'opciones': ['Excedente.', 'Escasez.', 'Una igualdad automática de Qd y Qs.'],
-  'correcta': 0,
-  'retro_ok': 'Un piso de precio sobre el equilibrio provoca Qs mayor que Qd y genera excedente.',
-  'retro_error': ['',
-                  'Revisa el concepto: Un piso de precio sobre el equilibrio provoca Qs mayor que '
-                  'Qd y genera excedente.',
-                  'Revisa el concepto: Un piso de precio sobre el equilibrio provoca Qs mayor que '
-                  'Qd y genera excedente.']},
- {'tema': 'Mercados y población',
-  'pregunta': 'Si aumenta la población que consume un bien, sin otros cambios, ¿qué suele ocurrir?',
-  'opciones': ['Disminuye la cantidad ofertada.', 'Aumenta la demanda.', 'Disminuye la demanda.'],
-  'correcta': 1,
-  'retro_ok': 'Más compradores potenciales pueden aumentar la demanda total del mercado.',
-  'retro_error': ['Revisa el concepto: Más compradores potenciales pueden aumentar la demanda '
-                  'total del mercado.',
-                  '',
-                  'Revisa el concepto: Más compradores potenciales pueden aumentar la demanda '
-                  'total del mercado.']},
- {'tema': 'Lectura del gráfico',
-  'pregunta': 'En el gráfico tradicional con precio en el eje vertical, ¿qué pendiente tiene la '
-              'curva de demanda?',
-  'opciones': ['Positiva.', 'Horizontal en todos los casos.', 'Negativa.'],
-  'correcta': 2,
-  'retro_ok': 'La curva de demanda habitual es descendente: a precios más altos se demanda menos '
-              'cantidad.',
-  'retro_error': ['Revisa el concepto: La curva de demanda habitual es descendente: a precios más '
-                  'altos se demanda menos cantidad.',
-                  'Revisa el concepto: La curva de demanda habitual es descendente: a precios más '
-                  'altos se demanda menos cantidad.',
-                  '']},
- {'tema': 'Lectura del gráfico',
-  'pregunta': 'En el gráfico tradicional con precio en el eje vertical, ¿qué pendiente tiene la '
-              'curva de oferta?',
-  'opciones': ['Positiva.', 'Negativa.', 'Siempre vertical.'],
-  'correcta': 0,
-  'retro_ok': 'La oferta suele ser ascendente: a precios más altos los productores ofrecen más.',
-  'retro_error': ['',
-                  'Revisa el concepto: La oferta suele ser ascendente: a precios más altos los '
-                  'productores ofrecen más.',
-                  'Revisa el concepto: La oferta suele ser ascendente: a precios más altos los '
-                  'productores ofrecen más.']},
- {'tema': 'Calcular cantidad demandada',
-  'pregunta': 'Si Qd = 100 - P y el precio es 30, ¿cuánto vale Qd?',
-  'opciones': ['30 unidades.', '70 unidades.', '130 unidades.'],
-  'correcta': 1,
-  'retro_ok': 'Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.',
-  'retro_error': ['Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.',
-                  '',
-                  'Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.']},
- {'tema': 'Calcular cantidad ofertada',
-  'pregunta': 'Si Qs = 20 + P y el precio es 30, ¿cuánto vale Qs?',
-  'opciones': ['20 unidades.', '30 unidades.', '50 unidades.'],
-  'correcta': 2,
-  'retro_ok': 'Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.',
-  'retro_error': ['Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.',
-                  'Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.',
-                  '']},
- {'tema': 'Calcular equilibrio',
-  'pregunta': 'Si Qd = 100 - P y Qs = 20 + P, ¿cuál es el precio de equilibrio?',
-  'opciones': ['$40.', '$60.', '$80.'],
-  'correcta': 0,
-  'retro_ok': 'Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = 40.',
-  'retro_error': ['',
-                  'Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = '
-                  '40.',
-                  'Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = '
-                  '40.']}])
+    self.preguntas.extend([
+        {
+            "tema": "Ley de la demanda",
+            "pregunta": (
+                "Si el precio de las entradas de cine baja y todo lo demás se"
+                " mantiene, ¿qué ocurre?"
+            ),
+            "opciones": [
+                "Aumenta la cantidad demandada.",
+                "La demanda se desplaza a la izquierda.",
+                "Disminuye la oferta.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "Una baja del precio aumenta la cantidad demandada; es un"
+                " movimiento sobre la curva de demanda."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Una baja del precio aumenta la cantidad"
+                    " demandada; es un movimiento sobre la curva de demanda."
+                ),
+                (
+                    "Revisa el concepto: Una baja del precio aumenta la cantidad"
+                    " demandada; es un movimiento sobre la curva de demanda."
+                ),
+            ],
+        },
+        {
+            "tema": "Ley de la oferta",
+            "pregunta": (
+                "Si sube el precio del pan, manteniéndose los costos, ¿cómo"
+                " suelen responder los productores?"
+            ),
+            "opciones": [
+                "Disminuye la oferta completa.",
+                "Aumenta la cantidad ofertada.",
+                "La demanda se desplaza a la derecha.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Un precio más alto incentiva una mayor cantidad ofertada, sin"
+                " desplazar la curva de oferta."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Un precio más alto incentiva una mayor"
+                    " cantidad ofertada, sin desplazar la curva de oferta."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Un precio más alto incentiva una mayor"
+                    " cantidad ofertada, sin desplazar la curva de oferta."
+                ),
+            ],
+        },
+        {
+            "tema": "Bienes sustitutos",
+            "pregunta": (
+                "Si aumenta el precio del té y el café es un sustituto cercano,"
+                " ¿qué puede pasar con la demanda de café?"
+            ),
+            "opciones": ["Disminuye.", "No puede cambiar.", "Aumenta."],
+            "correcta": 2,
+            "retro_ok": (
+                "Al encarecerse un sustituto, algunos consumidores pasan a"
+                " comprar café y su demanda aumenta."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Al encarecerse un sustituto, algunos"
+                    " consumidores pasan a comprar café y su demanda aumenta."
+                ),
+                (
+                    "Revisa el concepto: Al encarecerse un sustituto, algunos"
+                    " consumidores pasan a comprar café y su demanda aumenta."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Bienes complementarios",
+            "pregunta": (
+                "Si sube mucho el precio de las impresoras, ¿qué puede suceder"
+                " con la demanda de tinta compatible?"
+            ),
+            "opciones": [
+                "Disminuye.",
+                "Aumenta necesariamente.",
+                "Solo cambia la cantidad ofertada de tinta.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "Impresoras y tinta son complementarios: si se compran menos"
+                " impresoras, puede caer la demanda de tinta."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Impresoras y tinta son"
+                    " complementarios: si se compran menos impresoras, puede"
+                    " caer la demanda de tinta."
+                ),
+                (
+                    "Revisa el concepto: Impresoras y tinta son"
+                    " complementarios: si se compran menos impresoras, puede"
+                    " caer la demanda de tinta."
+                ),
+            ],
+        },
+        {
+            "tema": "Costos de producción",
+            "pregunta": (
+                "Una sequía eleva el costo de producir verduras. ¿Qué ocurre con"
+                " su oferta?"
+            ),
+            "opciones": [
+                "Se desplaza a la derecha.",
+                "Se desplaza a la izquierda.",
+                "Aumenta la cantidad demandada.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Un aumento del costo de producción reduce la oferta a cada"
+                " precio y desplaza su curva a la izquierda."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Un aumento del costo de producción"
+                    " reduce la oferta a cada precio y desplaza su curva a la"
+                    " izquierda."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Un aumento del costo de producción"
+                    " reduce la oferta a cada precio y desplaza su curva a la"
+                    " izquierda."
+                ),
+            ],
+        },
+        {
+            "tema": "Tecnología y oferta",
+            "pregunta": (
+                "Una máquina permite fabricar zapatos con menos recursos. ¿Qué"
+                " efecto es esperable?"
+            ),
+            "opciones": [
+                "Caída de la demanda.",
+                "Movimiento sobre la misma curva de oferta.",
+                "Aumento de la oferta.",
+            ],
+            "correcta": 2,
+            "retro_ok": (
+                "Una mejora tecnológica reduce costos y permite ofrecer más a"
+                " cada precio."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Una mejora tecnológica reduce costos y"
+                    " permite ofrecer más a cada precio."
+                ),
+                (
+                    "Revisa el concepto: Una mejora tecnológica reduce costos y"
+                    " permite ofrecer más a cada precio."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Expectativas de consumidores",
+            "pregunta": (
+                "Si las personas esperan que mañana suba mucho el precio de un"
+                " producto, ¿qué puede ocurrir hoy?"
+            ),
+            "opciones": [
+                "Aumenta su demanda actual.",
+                "Disminuye necesariamente su oferta actual.",
+                "Se reduce automáticamente su precio actual.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "La expectativa de aumentos futuros puede incentivar compras"
+                " anticipadas y elevar la demanda de hoy."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: La expectativa de aumentos futuros"
+                    " puede incentivar compras anticipadas y elevar la demanda"
+                    " de hoy."
+                ),
+                (
+                    "Revisa el concepto: La expectativa de aumentos futuros"
+                    " puede incentivar compras anticipadas y elevar la demanda"
+                    " de hoy."
+                ),
+            ],
+        },
+        {
+            "tema": "Cantidad demandada y demanda",
+            "pregunta": (
+                "¿Cuál de estos cambios desplaza la curva de demanda de un bien"
+                " normal?"
+            ),
+            "opciones": [
+                "Una reducción de su propio precio.",
+                "Un aumento del ingreso de los consumidores.",
+                "Un alza de su propio precio.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Para un bien normal, un mayor ingreso aumenta la demanda;"
+                " cambiar su precio solo mueve el punto sobre la curva."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Para un bien normal, un mayor ingreso"
+                    " aumenta la demanda; cambiar su precio solo mueve el punto"
+                    " sobre la curva."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Para un bien normal, un mayor ingreso"
+                    " aumenta la demanda; cambiar su precio solo mueve el punto"
+                    " sobre la curva."
+                ),
+            ],
+        },
+        {
+            "tema": "Equilibrio de mercado",
+            "pregunta": (
+                "En un mercado competitivo, el precio de equilibrio se ubica"
+                " donde..."
+            ),
+            "opciones": [
+                "La cantidad ofertada es cero.",
+                "La demanda siempre es máxima.",
+                "La cantidad demandada iguala a la ofertada.",
+            ],
+            "correcta": 2,
+            "retro_ok": (
+                "En el equilibrio coinciden los planes de compra y venta: Qd ="
+                " Qs."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: En el equilibrio coinciden los planes"
+                    " de compra y venta: Qd = Qs."
+                ),
+                (
+                    "Revisa el concepto: En el equilibrio coinciden los planes"
+                    " de compra y venta: Qd = Qs."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Escasez",
+            "pregunta": "Cuando Qd es mayor que Qs al precio vigente, existe...",
+            "opciones": ["Escasez.", "Excedente.", "Equilibrio."],
+            "correcta": 0,
+            "retro_ok": (
+                "Si se quiere comprar más de lo que se ofrece, hay escasez."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Si se quiere comprar más de lo que se"
+                    " ofrece, hay escasez."
+                ),
+                (
+                    "Revisa el concepto: Si se quiere comprar más de lo que se"
+                    " ofrece, hay escasez."
+                ),
+            ],
+        },
+        {
+            "tema": "Excedente",
+            "pregunta": "Cuando Qs es mayor que Qd al precio vigente, existe...",
+            "opciones": ["Escasez.", "Excedente.", "Igualdad de cantidades."],
+            "correcta": 1,
+            "retro_ok": (
+                "Si los productores ofrecen más de lo que se compra, queda un"
+                " excedente."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Si los productores ofrecen más de lo"
+                    " que se compra, queda un excedente."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Si los productores ofrecen más de lo"
+                    " que se compra, queda un excedente."
+                ),
+            ],
+        },
+        {
+            "tema": "Ajuste de precios",
+            "pregunta": (
+                "Si hay excedente en un mercado competitivo, ¿hacia dónde"
+                " tendería el precio?"
+            ),
+            "opciones": [
+                "A subir indefinidamente.",
+                "A mantenerse por definición.",
+                "A bajar.",
+            ],
+            "correcta": 2,
+            "retro_ok": (
+                "Un excedente presiona el precio hacia abajo hasta acercarse al"
+                " equilibrio, si los precios son flexibles."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Un excedente presiona el precio hacia"
+                    " abajo hasta acercarse al equilibrio, si los precios son"
+                    " flexibles."
+                ),
+                (
+                    "Revisa el concepto: Un excedente presiona el precio hacia"
+                    " abajo hasta acercarse al equilibrio, si los precios son"
+                    " flexibles."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Ajuste de precios",
+            "pregunta": (
+                "Si hay escasez en un mercado competitivo y los precios son"
+                " flexibles, ¿qué tendencia aparece?"
+            ),
+            "opciones": [
+                "El precio tiende a subir.",
+                "El precio tiende a bajar.",
+                "La oferta desaparece.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "La escasez genera presión alcista sobre el precio, acercando"
+                " Qd y Qs."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: La escasez genera presión alcista"
+                    " sobre el precio, acercando Qd y Qs."
+                ),
+                (
+                    "Revisa el concepto: La escasez genera presión alcista"
+                    " sobre el precio, acercando Qd y Qs."
+                ),
+            ],
+        },
+        {
+            "tema": "Desplazamientos simultáneos",
+            "pregunta": (
+                "Si aumenta la demanda y la oferta no cambia, ¿qué ocurre"
+                " normalmente con el precio y la cantidad de equilibrio?"
+            ),
+            "opciones": [
+                "Ambos disminuyen.",
+                "Ambos aumentan.",
+                "El precio disminuye y la cantidad aumenta.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Con oferta constante, una demanda mayor eleva tanto el precio"
+                " como la cantidad de equilibrio."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Con oferta constante, una demanda"
+                    " mayor eleva tanto el precio como la cantidad de"
+                    " equilibrio."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Con oferta constante, una demanda"
+                    " mayor eleva tanto el precio como la cantidad de"
+                    " equilibrio."
+                ),
+            ],
+        },
+        {
+            "tema": "Desplazamientos simultáneos",
+            "pregunta": (
+                "Si aumenta la oferta y la demanda permanece igual, ¿qué ocurre"
+                " normalmente?"
+            ),
+            "opciones": [
+                "Suben precio y cantidad.",
+                "Sube el precio y baja la cantidad.",
+                "Baja el precio y aumenta la cantidad.",
+            ],
+            "correcta": 2,
+            "retro_ok": (
+                "Una oferta mayor, con demanda constante, reduce el precio y"
+                " eleva la cantidad de equilibrio."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Una oferta mayor, con demanda"
+                    " constante, reduce el precio y eleva la cantidad de"
+                    " equilibrio."
+                ),
+                (
+                    "Revisa el concepto: Una oferta mayor, con demanda"
+                    " constante, reduce el precio y eleva la cantidad de"
+                    " equilibrio."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Desplazamiento de la demanda",
+            "pregunta": (
+                "Una campaña publicitaria muy efectiva aumenta las preferencias"
+                " por un producto. ¿Qué se desplaza?"
+            ),
+            "opciones": [
+                "La demanda hacia la derecha.",
+                "La oferta hacia la izquierda.",
+                "Solo la cantidad ofertada.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "Al cambiar los gustos, aumenta la demanda a cada precio y se"
+                " desplaza toda su curva."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Al cambiar los gustos, aumenta la"
+                    " demanda a cada precio y se desplaza toda su curva."
+                ),
+                (
+                    "Revisa el concepto: Al cambiar los gustos, aumenta la"
+                    " demanda a cada precio y se desplaza toda su curva."
+                ),
+            ],
+        },
+        {
+            "tema": "Oferta y clima",
+            "pregunta": (
+                "Una cosecha excepcionalmente buena incrementa la producción de"
+                " trigo. ¿Qué efecto es más probable?"
+            ),
+            "opciones": [
+                "Disminución de la demanda.",
+                "Aumento de la oferta.",
+                "Alza necesaria del precio.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Una cosecha abundante incrementa la cantidad disponible a cada"
+                " precio: aumenta la oferta."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Una cosecha abundante incrementa la"
+                    " cantidad disponible a cada precio: aumenta la oferta."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Una cosecha abundante incrementa la"
+                    " cantidad disponible a cada precio: aumenta la oferta."
+                ),
+            ],
+        },
+        {
+            "tema": "Precio máximo",
+            "pregunta": (
+                "Un precio máximo obligatorio fijado por debajo del equilibrio"
+                " suele producir..."
+            ),
+            "opciones": ["Un excedente.", "Ningún efecto.", "Escasez."],
+            "correcta": 2,
+            "retro_ok": (
+                "Un techo de precio bajo el equilibrio hace que Qd supere a Qs y"
+                " genera escasez."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Un techo de precio bajo el equilibrio"
+                    " hace que Qd supere a Qs y genera escasez."
+                ),
+                (
+                    "Revisa el concepto: Un techo de precio bajo el equilibrio"
+                    " hace que Qd supere a Qs y genera escasez."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Precio mínimo",
+            "pregunta": (
+                "Un precio mínimo obligatorio fijado por encima del equilibrio"
+                " suele producir..."
+            ),
+            "opciones": [
+                "Excedente.",
+                "Escasez.",
+                "Una igualdad automática de Qd y Qs.",
+            ],
+            "correcta": 0,
+            "retro_ok": (
+                "Un piso de precio sobre el equilibrio provoca Qs mayor que Qd y"
+                " genera excedente."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Un piso de precio sobre el equilibrio"
+                    " provoca Qs mayor que Qd y genera excedente."
+                ),
+                (
+                    "Revisa el concepto: Un piso de precio sobre el equilibrio"
+                    " provoca Qs mayor que Qd y genera excedente."
+                ),
+            ],
+        },
+        {
+            "tema": "Mercados y población",
+            "pregunta": (
+                "Si aumenta la población que consume un bien, sin otros cambios,"
+                " ¿qué suele ocurrir?"
+            ),
+            "opciones": [
+                "Disminuye la cantidad ofertada.",
+                "Aumenta la demanda.",
+                "Disminuye la demanda.",
+            ],
+            "correcta": 1,
+            "retro_ok": (
+                "Más compradores potenciales pueden aumentar la demanda total del"
+                " mercado."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: Más compradores potenciales pueden"
+                    " aumentar la demanda total del mercado."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Más compradores potenciales pueden"
+                    " aumentar la demanda total del mercado."
+                ),
+            ],
+        },
+        {
+            "tema": "Lectura del gráfico",
+            "pregunta": (
+                "En el gráfico tradicional con precio en el eje vertical, ¿qué"
+                " pendiente tiene la curva de demanda?"
+            ),
+            "opciones": [
+                "Positiva.",
+                "Horizontal en todos los casos.",
+                "Negativa.",
+            ],
+            "correcta": 2,
+            "retro_ok": (
+                "La curva de demanda habitual es descendente: a precios más"
+                " altos se demanda menos cantidad."
+            ),
+            "retro_error": [
+                (
+                    "Revisa el concepto: La curva de demanda habitual es"
+                    " descendente: a precios más altos se demanda menos"
+                    " cantidad."
+                ),
+                (
+                    "Revisa el concepto: La curva de demanda habitual es"
+                    " descendente: a precios más altos se demanda menos"
+                    " cantidad."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Lectura del gráfico",
+            "pregunta": (
+                "En el gráfico tradicional con precio en el eje vertical, ¿qué"
+                " pendiente tiene la curva de oferta?"
+            ),
+            "opciones": ["Positiva.", "Negativa.", "Siempre vertical."],
+            "correcta": 0,
+            "retro_ok": (
+                "La oferta suele ser ascendente: a precios más altos los"
+                " productores ofrecen más."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: La oferta suele ser ascendente: a"
+                    " precios más altos los productores ofrecen más."
+                ),
+                (
+                    "Revisa el concepto: La oferta suele ser ascendente: a"
+                    " precios más altos los productores ofrecen más."
+                ),
+            ],
+        },
+        {
+            "tema": "Calcular cantidad demandada",
+            "pregunta": "Si Qd = 100 - P y el precio es 30, ¿cuánto vale Qd?",
+            "opciones": [
+                "30 unidades.",
+                "70 unidades.",
+                "130 unidades.",
+            ],
+            "correcta": 1,
+            "retro_ok": "Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.",
+            "retro_error": [
+                (
+                    "Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 ="
+                    " 70 unidades."
+                ),
+                "",
+                (
+                    "Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 ="
+                    " 70 unidades."
+                ),
+            ],
+        },
+        {
+            "tema": "Calcular cantidad ofertada",
+            "pregunta": "Si Qs = 20 + P y el precio es 30, ¿cuánto vale Qs?",
+            "opciones": [
+                "20 unidades.",
+                "30 unidades.",
+                "50 unidades.",
+            ],
+            "correcta": 2,
+            "retro_ok": "Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.",
+            "retro_error": [
+                (
+                    "Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 ="
+                    " 50 unidades."
+                ),
+                (
+                    "Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 ="
+                    " 50 unidades."
+                ),
+                "",
+            ],
+        },
+        {
+            "tema": "Calcular equilibrio",
+            "pregunta": (
+                "Si Qd = 100 - P y Qs = 20 + P, ¿cuál es el precio de"
+                " equilibrio?"
+            ),
+            "opciones": ["$40.", "$60.", "$80."],
+            "correcta": 0,
+            "retro_ok": (
+                "Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = 40."
+            ),
+            "retro_error": [
+                "",
+                (
+                    "Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80"
+                    " = 2P, por tanto P = 40."
+                ),
+                (
+                    "Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80"
+                    " = 2P, por tanto P = 40."
+                ),
+            ],
+        },
+    ])
     # Niveles pedagógicos de las 30 preguntas originales (10 por nivel).
     niveles = (
         ["Intermedia", "Básica", "Básica", "Intermedia", "Básica"]
-        + ["Básica", "Básica", "Intermedia", "Intermedia", "Intermedia",
-           "Intermedia", "Intermedia", "Básica", "Básica", "Básica",
-           "Básica", "Intermedia", "Avanzada", "Avanzada", "Intermedia",
-           "Intermedia", "Avanzada", "Avanzada", "Avanzada", "Básica",
-           "Avanzada", "Avanzada", "Avanzada", "Avanzada", "Avanzada"]
+        + [
+            "Básica",
+            "Básica",
+            "Intermedia",
+            "Intermedia",
+            "Intermedia",
+            "Intermedia",
+            "Intermedia",
+            "Básica",
+            "Básica",
+            "Básica",
+            "Básica",
+            "Intermedia",
+            "Avanzada",
+            "Avanzada",
+            "Intermedia",
+            "Intermedia",
+            "Avanzada",
+            "Avanzada",
+            "Avanzada",
+            "Básica",
+            "Avanzada",
+            "Avanzada",
+            "Avanzada",
+            "Avanzada",
+            "Avanzada",
+        ]
     )
     for q, nivel in zip(self.preguntas, niveles):
       q["pregunta"] = re.sub(r"^\d+\.\s*", "", q["pregunta"])
@@ -523,6 +949,7 @@ class SimuladorEconomiaApp:
     self.respuesta_seleccionada = tk.IntVar(value=-1)
 
     self.construir_interfaz()
+    self._sincronizar_entradas_desde_variables()
     self.actualizar_grafico(origen="inicio")
     self.cargar_pregunta()
     self.actualizar_evaluacion()
@@ -613,7 +1040,7 @@ class SimuladorEconomiaApp:
     )
     self.lbl_estado_mercado.pack(side="right")
 
-    # Canvas del gráfico
+    # Canvas del gráfico con soporte de arrastre directo sobre curvas y precio
     canvas_h = 205 if self.compacto else 290
     self.canvas = tk.Canvas(
         parent, bg="#ffffff", height=canvas_h, bd=1, relief="groove"
@@ -622,6 +1049,9 @@ class SimuladorEconomiaApp:
     self.canvas.bind(
         "<Configure>", lambda e: self.actualizar_grafico(origen="resize")
     )
+    self.canvas.bind("<ButtonPress-1>", self._iniciar_arrastre)
+    self.canvas.bind("<B1-Motion>", self._mover_arrastre)
+    self.canvas.bind("<ButtonRelease-1>", self._soltar_arrastre)
 
     # Caja de Retroalimentación en Vivo del Simulador (Tutor Automático)
     self.box_tutor = tk.Frame(
@@ -657,45 +1087,48 @@ class SimuladorEconomiaApp:
         lambda e: self.lbl_tutor_texto.config(wraplength=max(300, e.width - 20)),
     )
 
-    # Controles deslizantes (3 columnas)
+    # Controles deslizantes + cuadros de posición (3 columnas)
     frame_sliders = tk.Frame(parent, bg="white")
     frame_sliders.pack(fill="x")
     frame_sliders.columnconfigure((0, 1, 2), weight=1, uniform="sliders")
 
     esc = self.escenarios[self.escenario_actual.get()]
 
-    self.lbl_desc_demanda = self.crear_slider(
+    self.lbl_desc_demanda, self.entry_demanda = self.crear_slider(
         frame_sliders,
         col=0,
         titulo="1. Demanda (Curva)",
         desc=esc["demanda_desc"],
         var=self.demanda_base,
-        desde=60,
-        hasta=140,
+        desde=MIN_DEMANDA,
+        hasta=MAX_DEMANDA,
         color="#2563eb",
         origen="demanda",
+        etiqueta_entrada="Pos:",
     )
-    self.lbl_desc_oferta = self.crear_slider(
+    self.lbl_desc_oferta, self.entry_oferta = self.crear_slider(
         frame_sliders,
         col=1,
         titulo="2. Oferta (Curva)",
         desc=esc["oferta_desc"],
         var=self.oferta_base,
-        desde=-20,
-        hasta=60,
+        desde=MIN_OFERTA,
+        hasta=MAX_OFERTA,
         color="#16a34a",
         origen="oferta",
+        etiqueta_entrada="Pos:",
     )
-    self.crear_slider(
+    _, self.entry_precio = self.crear_slider(
         frame_sliders,
         col=2,
         titulo="3. Precio ($)",
         desc="Mueve Qd y Qs sobre curva",
         var=self.precio_actual,
-        desde=10,
-        hasta=90,
+        desde=MIN_PRECIO,
+        hasta=MAX_PRECIO_SLIDER,
         color="#dc2626",
         origen="precio",
+        etiqueta_entrada="$:",
     )
 
     # Botones de acción
@@ -738,7 +1171,17 @@ class SimuladorEconomiaApp:
     self.lbl_datos_mini.pack(side="right")
 
   def crear_slider(
-      self, parent, col, titulo, desc, var, desde, hasta, color, origen
+      self,
+      parent,
+      col,
+      titulo,
+      desc,
+      var,
+      desde,
+      hasta,
+      color,
+      origen,
+      etiqueta_entrada="Pos:",
   ):
     box = tk.Frame(
         parent,
@@ -750,13 +1193,59 @@ class SimuladorEconomiaApp:
     )
     box.grid(row=0, column=col, sticky="ew", padx=2)
 
+    fila_top = tk.Frame(box, bg="#f8fafc")
+    fila_top.pack(fill="x")
+
     tk.Label(
-        box,
+        fila_top,
         text=titulo,
         font=("Segoe UI", 8 if self.compacto else 9, "bold"),
         bg="#f8fafc",
         fg=color,
-    ).pack(anchor="w")
+    ).pack(side="left")
+
+    tk.Label(
+        fila_top,
+        text=etiqueta_entrada,
+        font=("Segoe UI", 7, "bold"),
+        bg="#f8fafc",
+        fg="#475569",
+    ).pack(side="left", padx=(6, 2))
+    entrada = tk.Entry(
+        fila_top,
+        width=6,
+        font=("Segoe UI", 8),
+        bg="white",
+        fg="#0f172a",
+        relief="solid",
+        bd=1,
+        justify="right",
+    )
+    entrada.pack(side="left")
+    entrada.bind(
+        "<KeyRelease>",
+        lambda e, ent=entrada, v=var, lo=desde, hi=hasta, org=origen: (
+            self._aplicar_entrada_valor(
+                ent, v, lo, hi, org, estricto=False
+            )
+        ),
+    )
+    entrada.bind(
+        "<Return>",
+        lambda e, ent=entrada, v=var, lo=desde, hi=hasta, org=origen: (
+            self._aplicar_entrada_valor(
+                ent, v, lo, hi, org, estricto=True
+            )
+        ),
+    )
+    entrada.bind(
+        "<FocusOut>",
+        lambda e, ent=entrada, v=var, lo=desde, hi=hasta, org=origen: (
+            self._aplicar_entrada_valor(
+                ent, v, lo, hi, org, estricto=True
+            )
+        ),
+    )
 
     lbl_sub = tk.Label(
         box, text=desc, font=("Segoe UI", 7), bg="#f8fafc", fg="#64748b"
@@ -775,10 +1264,140 @@ class SimuladorEconomiaApp:
         activebackground=color,
         sliderlength=18 if self.compacto else 24,
         width=10 if self.compacto else 14,
-        command=lambda v: self.actualizar_grafico(origen=origen),
+        command=lambda v, org=origen: self._al_mover_slider(org),
     ).pack(fill="x")
 
-    return lbl_sub
+    return lbl_sub, entrada
+
+  def _al_mover_slider(self, origen):
+    self._sincronizar_entradas_desde_variables()
+    self.actualizar_grafico(origen=origen)
+
+  def _sincronizar_entradas_desde_variables(self):
+    if self._sincronizando_entrada:
+      return
+    self._sincronizando_entrada = True
+    try:
+      pares = [
+          ("entry_demanda", self.demanda_base),
+          ("entry_oferta", self.oferta_base),
+          ("entry_precio", self.precio_actual),
+      ]
+      for attr, var in pares:
+        entrada = getattr(self, attr, None)
+        if entrada and self.root.focus_get() != entrada:
+          entrada.delete(0, tk.END)
+          entrada.insert(0, f"{var.get():.1f}")
+    finally:
+      self._sincronizando_entrada = False
+
+  def _aplicar_entrada_valor(
+      self, entrada, var, min_val, max_val, origen, estricto=False
+  ):
+    if self._sincronizando_entrada:
+      return
+    texto = entrada.get().strip().replace(",", ".")
+    if not texto or texto in ("-", "+", ".", "-."):
+      if estricto:
+        self._sincronizar_entradas_desde_variables()
+      return
+    try:
+      valor = float(texto)
+    except ValueError:
+      if estricto:
+        self._sincronizar_entradas_desde_variables()
+      return
+
+    if estricto:
+      valor_ajustado = max(min_val, min(max_val, valor))
+      self._sincronizando_entrada = True
+      try:
+        entrada.delete(0, tk.END)
+        entrada.insert(0, f"{valor_ajustado:.1f}")
+      finally:
+        self._sincronizando_entrada = False
+      var.set(round(valor_ajustado, 1))
+      self.actualizar_grafico(origen=origen)
+    elif min_val <= valor <= max_val:
+      var.set(round(valor, 1))
+      self.actualizar_grafico(origen=origen)
+
+  def _iniciar_arrastre(self, event):
+    if not self._plot_geom:
+      return
+    geom = self._plot_geom
+    plot_w = geom["plot_w"]
+    plot_h = geom["plot_h"]
+    max_q = geom["max_q"]
+    max_p = geom["max_p"]
+
+    p_clic = ((geom["margin_t"] + plot_h - event.y) / plot_h) * max_p
+    q_clic = ((event.x - geom["margin_l"]) / plot_w) * max_q
+
+    # 1. Revisar si el clic está cerca de la línea horizontal de Precio Actual
+    dist_p = abs(p_clic - self.precio_actual.get())
+    if dist_p <= max_p * 0.035:
+      self._elemento_arrastrado = "precio"
+      self._ultimo_y_arrastre = event.y
+      return
+
+    # 2. Revisar cercanía a curvas de Demanda u Oferta
+    qd_en_p = max(0.0, self.demanda_base.get() - self.pendiente * p_clic)
+    qs_en_p = max(0.0, self.oferta_base.get() + self.pendiente * p_clic)
+
+    dist_d = abs(q_clic - qd_en_p)
+    dist_s = abs(q_clic - qs_en_p)
+    umbral_q = max_q * 0.06
+
+    if dist_d <= umbral_q and dist_d <= dist_s:
+      self._elemento_arrastrado = "demanda"
+      self._ultimo_x_arrastre = event.x
+    elif dist_s <= umbral_q:
+      self._elemento_arrastrado = "oferta"
+      self._ultimo_x_arrastre = event.x
+    else:
+      self._elemento_arrastrado = None
+
+  def _mover_arrastre(self, event):
+    if not self._elemento_arrastrado or not self._plot_geom:
+      return
+    geom = self._plot_geom
+
+    if self._elemento_arrastrado == "precio":
+      delta_py = self._ultimo_y_arrastre - event.y
+      self._ultimo_y_arrastre = event.y
+      delta_p = (delta_py / geom["plot_h"]) * geom["max_p"]
+      nuevo_p = max(
+          MIN_PRECIO, min(MAX_PRECIO_SLIDER, self.precio_actual.get() + delta_p)
+      )
+      self.precio_actual.set(round(nuevo_p, 1))
+      self._sincronizar_entradas_desde_variables()
+      self.actualizar_grafico(origen="precio")
+      return
+
+    delta_px = event.x - self._ultimo_x_arrastre
+    self._ultimo_x_arrastre = event.x
+    delta_q = (delta_px / geom["plot_w"]) * geom["max_q"]
+
+    if self._elemento_arrastrado == "demanda":
+      nuevo_a = max(
+          MIN_DEMANDA, min(MAX_DEMANDA, self.demanda_base.get() + delta_q)
+      )
+      self.demanda_base.set(round(nuevo_a, 1))
+      self._sincronizar_entradas_desde_variables()
+      self.actualizar_grafico(origen="demanda")
+    elif self._elemento_arrastrado == "oferta":
+      nuevo_c = max(
+          MIN_OFERTA, min(MAX_OFERTA, self.oferta_base.get() + delta_q)
+      )
+      self.oferta_base.set(round(nuevo_c, 1))
+      self._sincronizar_entradas_desde_variables()
+      self.actualizar_grafico(origen="oferta")
+
+  def _soltar_arrastre(self, event):
+    self._elemento_arrastrado = None
+    self._ultimo_x_arrastre = None
+    self._ultimo_y_arrastre = None
 
   def cambiar_escenario(self, event=None):
     esc = self.escenarios[self.escenario_actual.get()]
@@ -809,23 +1428,45 @@ class SimuladorEconomiaApp:
 
     config = tk.Frame(parent, bg="white")
     config.pack(fill="x", pady=(0, 6))
-    tk.Label(config, text="Cantidad:", bg="white", font=("Segoe UI", 8)).pack(side="left")
+    tk.Label(config, text="Cantidad:", bg="white", font=("Segoe UI", 8)).pack(
+        side="left"
+    )
     self.combo_cantidad = ttk.Combobox(
-        config, textvariable=self.cantidad_quiz, values=("5", "10", "20", "30"),
-        state="readonly", width=4)
+        config,
+        textvariable=self.cantidad_quiz,
+        values=("5", "10", "20", "30"),
+        state="readonly",
+        width=4,
+    )
     self.combo_cantidad.pack(side="left", padx=(4, 12))
-    tk.Label(config, text="Dificultad:", bg="white", font=("Segoe UI", 8)).pack(side="left")
+    tk.Label(config, text="Dificultad:", bg="white", font=("Segoe UI", 8)).pack(
+        side="left"
+    )
     self.combo_dificultad = ttk.Combobox(
-        config, textvariable=self.dificultad_quiz,
+        config,
+        textvariable=self.dificultad_quiz,
         values=("Todas", "Básica", "Intermedia", "Avanzada"),
-        state="readonly", width=11)
+        state="readonly",
+        width=11,
+    )
     self.combo_dificultad.pack(side="left", padx=(4, 0))
-    tk.Label(parent, text="Elige las opciones y luego presiona Iniciar.",
-             bg="white", fg="#64748b", font=("Segoe UI", 8)).pack(anchor="w", pady=(3, 6))
+    tk.Label(
+        parent,
+        text="Elige las opciones y luego presiona Iniciar.",
+        bg="white",
+        fg="#64748b",
+        font=("Segoe UI", 8),
+    ).pack(anchor="w", pady=(3, 6))
     self.btn_iniciar_quiz = tk.Button(
-        parent, text="▶ Iniciar cuestionario", bg="#2563eb", fg="white",
-        font=("Segoe UI", 10, "bold"), relief="flat", pady=7,
-        command=self.iniciar_quiz)
+        parent,
+        text="▶ Iniciar cuestionario",
+        bg="#2563eb",
+        fg="white",
+        font=("Segoe UI", 10, "bold"),
+        relief="flat",
+        pady=7,
+        command=self.iniciar_quiz,
+    )
     self.btn_iniciar_quiz.pack(fill="x", pady=(0, 10))
     self.area_quiz = tk.Frame(parent, bg="white")
     # La zona de preguntas permanece oculta hasta pulsar Iniciar.
@@ -1032,12 +1673,14 @@ class SimuladorEconomiaApp:
   def fijar_equilibrio(self):
     _, _, _, _, _, p_eq, _ = self.calcular_valores()
     self.precio_actual.set(round(p_eq, 1))
+    self._sincronizar_entradas_desde_variables()
     self.actualizar_grafico(origen="equilibrio")
 
   def reiniciar_valores(self):
     self.demanda_base.set(100.0)
     self.oferta_base.set(20.0)
     self.precio_actual.set(40.0)
+    self._sincronizar_entradas_desde_variables()
     self.actualizar_grafico(origen="inicio")
 
   def generar_retroalimentacion_tutor(self, origen, P, qd, qs, p_eq, q_eq):
@@ -1084,8 +1727,8 @@ class SimuladorEconomiaApp:
       )
     else:
       accion = (
-          "Mueve los controles 1 y 2 para desplazar curvas, o el control 3 para"
-          " ver cómo el precio altera las cantidades."
+          "Mueve los controles 1, 2 y 3 (o escribe su valor / arrastra en el"
+          " gráfico) para ver cómo cambian curvas y cantidades."
       )
 
     self.lbl_tutor_texto.config(text=f"{accion} {situacion}")
@@ -1105,7 +1748,17 @@ class SimuladorEconomiaApp:
     margin_l, margin_r, margin_t, margin_b = 48, 22, 22, 36
     plot_w = w - margin_l - margin_r
     plot_h = h - margin_t - margin_b
-    max_q, max_p = 140.0, 100.0
+    max_q = MAX_CANTIDAD
+    max_p = MAX_PRECIO
+
+    self._plot_geom = {
+        "margin_l": margin_l,
+        "margin_t": margin_t,
+        "plot_w": plot_w,
+        "plot_h": plot_h,
+        "max_q": max_q,
+        "max_p": max_p,
+    }
 
     def to_px(q, p):
       x = margin_l + (q / max_q) * plot_w
@@ -1113,7 +1766,7 @@ class SimuladorEconomiaApp:
       return x, y
 
     # Cuadrícula
-    for i in range(0, 141, 20):
+    for i in range(0, int(max_q) + 1, PASO_CUADRICULA):
       x, _ = to_px(i, 0)
       self.canvas.create_line(
           x, margin_t, x, margin_t + plot_h, fill="#f1f5f9"
@@ -1126,7 +1779,7 @@ class SimuladorEconomiaApp:
           fill="#64748b",
       )
 
-    for j in range(0, 101, 20):
+    for j in range(0, int(max_p) + 1, PASO_CUADRICULA):
       _, y = to_px(0, j)
       self.canvas.create_line(
           margin_l, y, margin_l + plot_w, y, fill="#f1f5f9"
@@ -1312,23 +1965,56 @@ class SimuladorEconomiaApp:
 
     def agregar(nivel, tema, enunciado, opciones, correcta, explicacion):
       nuevas.append({
-          "dificultad": nivel, "tema": tema, "pregunta": enunciado,
-          "opciones": opciones, "correcta": correcta,
+          "dificultad": nivel,
+          "tema": tema,
+          "pregunta": enunciado,
+          "opciones": opciones,
+          "correcta": correcta,
           "retro_ok": explicacion,
           "retro_error": ["Revisa este concepto: " + explicacion] * 3,
       })
 
-    productos = ["pan", "bicicletas", "cuadernos", "zapatos", "manzanas",
-                 "computadores", "poleras", "juguetes", "arroz", "lámparas"]
+    productos = [
+        "pan",
+        "bicicletas",
+        "cuadernos",
+        "zapatos",
+        "manzanas",
+        "computadores",
+        "poleras",
+        "juguetes",
+        "arroz",
+        "lámparas",
+    ]
     for producto in productos:
-      agregar("Básica", "Ley de la demanda",
-              f"Si aumenta el precio de {producto} y todo lo demás se mantiene, ¿qué pasa con la cantidad demandada?",
-              ["Disminuye.", "Aumenta.", "No cambia nunca."], 0,
-              "Al subir el precio propio de un bien, suele disminuir su cantidad demandada.")
-      agregar("Básica", "Ley de la oferta",
-              f"Si aumenta el precio de {producto} y los costos no cambian, ¿qué sucede con la cantidad ofertada?",
-              ["Disminuye.", "Aumenta.", "La oferta desaparece."], 1,
-              "Un mayor precio incentiva a ofrecer más, moviéndose sobre la curva de oferta.")
+      agregar(
+          "Básica",
+          "Ley de la demanda",
+          (
+              f"Si aumenta el precio de {producto} y todo lo demás se mantiene,"
+              " ¿qué pasa con la cantidad demandada?"
+          ),
+          ["Disminuye.", "Aumenta.", "No cambia nunca."],
+          0,
+          (
+              "Al subir el precio propio de un bien, suele disminuir su"
+              " cantidad demandada."
+          ),
+      )
+      agregar(
+          "Básica",
+          "Ley de la oferta",
+          (
+              f"Si aumenta el precio de {producto} y los costos no cambian,"
+              " ¿qué sucede con la cantidad ofertada?"
+          ),
+          ["Disminuye.", "Aumenta.", "La oferta desaparece."],
+          1,
+          (
+              "Un mayor precio incentiva a ofrecer más, moviéndose sobre la"
+              " curva de oferta."
+          ),
+      )
 
     casos_demanda = [
         ("helados", "una ola de calor", "aumenta"),
@@ -1338,18 +2024,35 @@ class SimuladorEconomiaApp:
         ("té", "más personas prefieren el té", "aumenta"),
         ("abrigos", "se aproxima un invierno muy frío", "aumenta"),
         ("refrescos", "los compradores prefieren agua", "disminuye"),
-        ("periódicos impresos", "los lectores migran a formatos digitales", "disminuye"),
+        (
+            "periódicos impresos",
+            "los lectores migran a formatos digitales",
+            "disminuye",
+        ),
         ("entradas a un evento", "disminuye el interés del público", "disminuye"),
         ("ropa de verano", "comienza la temporada fría", "disminuye"),
     ]
     for producto, evento, direccion in casos_demanda:
       bien = f"La demanda de {producto} {direccion}."
-      alternativas = [bien, f"La oferta de {producto} aumenta automáticamente.",
-                      "Solo hay movimiento sobre la curva por cambio del precio propio."]
-      agregar("Intermedia", "Factores de demanda",
-              f"En el mercado de {producto}, {evento}. Sin cambiar su precio inicial, ¿qué ocurre?",
-              alternativas, 0,
-              f"El cambio de preferencias, clima o población es externo al precio: la demanda {direccion}.")
+      alternativas = [
+          bien,
+          f"La oferta de {producto} aumenta automáticamente.",
+          "Solo hay movimiento sobre la curva por cambio del precio propio.",
+      ]
+      agregar(
+          "Intermedia",
+          "Factores de demanda",
+          (
+              f"En el mercado de {producto}, {evento}. Sin cambiar su precio"
+              " inicial, ¿qué ocurre?"
+          ),
+          alternativas,
+          0,
+          (
+              "El cambio de preferencias, clima o población es externo al"
+              f" precio: la demanda {direccion}."
+          ),
+      )
 
     casos_oferta = [
         ("pan", "baja el costo de la harina", "aumenta"),
@@ -1364,23 +2067,46 @@ class SimuladorEconomiaApp:
         ("frutas", "una helada daña los cultivos", "disminuye"),
     ]
     for producto, evento, direccion in casos_oferta:
-      agregar("Intermedia", "Factores de oferta",
-              f"En el mercado de {producto}, {evento}. ¿Qué efecto tiene sobre la curva de oferta?",
-              [f"La oferta {direccion}.", "La demanda aumenta necesariamente.",
-               "No se modifica ninguna curva."], 0,
-              f"Una variación de los costos o de la tecnología afecta la producción: la oferta {direccion}.")
+      agregar(
+          "Intermedia",
+          "Factores de oferta",
+          (
+              f"En el mercado de {producto}, {evento}. ¿Qué efecto tiene sobre"
+              " la curva de oferta?"
+          ),
+          [
+              f"La oferta {direccion}.",
+              "La demanda aumenta necesariamente.",
+              "No se modifica ninguna curva.",
+          ],
+          0,
+          (
+              "Una variación de los costos o de la tecnología afecta la"
+              f" producción: la oferta {direccion}."
+          ),
+      )
 
     # Preguntas avanzadas: valores distintos y resultados verificables.
     for i in range(10):
       a = 100 + 10 * i
       c = 20 + 2 * i
       b = 1 + (i % 3)
-      pe = (a - c) // (2 * b) if (a-c) % (2*b) == 0 else (a-c)/(2*b)
+      pe = (a - c) // (2 * b) if (a - c) % (2 * b) == 0 else (a - c) / (2 * b)
       opciones = [f"${pe:g}", f"${pe + 10:g}", f"${max(0, pe - 10):g}"]
-      agregar("Avanzada", "Cálculo de equilibrio",
-              f"Si Qd = {a} - {b}P y Qs = {c} + {b}P, ¿cuál es el precio de equilibrio?",
-              opciones, 0,
-              f"Igualando Qd y Qs: {a} - {b}P = {c} + {b}P, por tanto P = {pe:g}.")
+      agregar(
+          "Avanzada",
+          "Cálculo de equilibrio",
+          (
+              f"Si Qd = {a} - {b}P y Qs = {c} + {b}P, ¿cuál es el precio de"
+              " equilibrio?"
+          ),
+          opciones,
+          0,
+          (
+              f"Igualando Qd y Qs: {a} - {b}P = {c} + {b}P, por tanto P ="
+              f" {pe:g}."
+          ),
+      )
     for i in range(10):
       a = 120 + i * 10
       c = 10 + i * 3
@@ -1388,20 +2114,41 @@ class SimuladorEconomiaApp:
       qd = a - p_actual
       qs = c + p_actual
       diferencia = qd - qs
-      situacion = "escasez" if diferencia > 0 else "excedente" if diferencia < 0 else "equilibrio"
-      agregar("Avanzada", "Desequilibrio cuantitativo",
-              f"Con Qd = {a} - P y Qs = {c} + P, si P = {p_actual}, ¿cuál es el resultado?",
-              [f"{situacion.capitalize()} de {abs(diferencia)} unidades.",
-               f"Equilibrio de {qd} unidades.",
-               f"Excedente de {abs(diferencia) + 20} unidades."], 0,
-              f"Qd = {qd}, Qs = {qs}; la diferencia Qd - Qs es {diferencia}. Hay {situacion} de {abs(diferencia)} unidades.")
+      situacion = (
+          "escasez"
+          if diferencia > 0
+          else "excedente"
+          if diferencia < 0
+          else "equilibrio"
+      )
+      agregar(
+          "Avanzada",
+          "Desequilibrio cuantitativo",
+          (
+              f"Con Qd = {a} - P y Qs = {c} + P, si P = {p_actual}, ¿cuál es el"
+              " resultado?"
+          ),
+          [
+              f"{situacion.capitalize()} de {abs(diferencia)} unidades.",
+              f"Equilibrio de {qd} unidades.",
+              f"Excedente de {abs(diferencia) + 20} unidades.",
+          ],
+          0,
+          (
+              f"Qd = {qd}, Qs = {qs}; la diferencia Qd - Qs es {diferencia}."
+              f" Hay {situacion} de {abs(diferencia)} unidades."
+          ),
+      )
     return nuevas
 
   def seleccionar_preguntas(self):
     """Selecciona la cantidad exacta y sin repeticiones, en el nivel elegido."""
     nivel = self.dificultad_quiz.get()
-    disponibles = [q for q in self.banco_preguntas
-                   if nivel == "Todas" or q["dificultad"] == nivel]
+    disponibles = [
+        q
+        for q in self.banco_preguntas
+        if nivel == "Todas" or q["dificultad"] == nivel
+    ]
     cantidad = int(self.cantidad_quiz.get())
     return random.sample(disponibles, cantidad)
 
@@ -1418,7 +2165,9 @@ class SimuladorEconomiaApp:
     self.combo_dificultad.configure(state="readonly")
     self.btn_iniciar_quiz.pack(fill="x", pady=(0, 10))
     self.lbl_veredicto.config(text="ESTADO: LISTO PARA EVALUAR", fg="#facc15")
-    self.lbl_diagnostico.config(text="Configura un nuevo cuestionario y presiona Iniciar.")
+    self.lbl_diagnostico.config(
+        text="Configura un nuevo cuestionario y presiona Iniciar."
+    )
 
   def cargar_pregunta(self):
     self.respuesta_seleccionada.set(-1)
@@ -1504,7 +2253,7 @@ class SimuladorEconomiaApp:
       self.lbl_diagnostico.config(
           text=(
               "Explora distintos escenarios en el simulador de la izquierda y"
-               f" responde las {total} preguntas para recibir tu diagnóstico."
+              f" responde las {total} preguntas para recibir tu diagnóstico."
           )
       )
     elif self.respondidas < total:
@@ -1542,7 +2291,8 @@ class SimuladorEconomiaApp:
         else:
           detalle = (
               f"Aprobado con {porcentaje:.0f}%. Solo te sugerimos practicar un"
-              f" poco más en el simulador el tema: '{self.temas_fallados[0]}'."
+              " poco más en el simulador el tema:"
+              f" '{self.temas_fallados[0]}'."
           )
         self.lbl_diagnostico.config(text=detalle)
       else:
