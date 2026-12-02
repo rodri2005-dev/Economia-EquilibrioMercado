@@ -1,0 +1,48 @@
+
+name: Compilar para macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: macos-15
+            arch: Apple-Silicon
+          - os: macos-15-intel
+            arch: Intel
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          fi
+
+      - name: Compilar aplicacion
+        run: |
+          pyinstaller --noconfirm --windowed --name "EquilibrioMercado" App-EquilibrioMercado_final.py
+
+      - name: Comprimir aplicacion
+        run: |
+          ditto -c -k --keepParent dist/EquilibrioMercado.app EquilibrioMercado-${{ matrix.arch }}.zip
+
+      - name: Subir aplicacion
+        uses: actions/upload-artifact@v4
+        with:
+          name: EquilibrioMercado-${{ matrix.arch }}
+          path: EquilibrioMercado-${{ matrix.arch }}.zip
