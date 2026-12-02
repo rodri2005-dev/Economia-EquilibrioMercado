@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Económico General: Oferta, Demanda y Equilibrio</title>
+<style>
+  :root {
+    --bg-main: #eef2f6;
+    --bg-card: #ffffff;
+    --bg-subtle: #f8fafc;
+    --bg-dark: #0f172a;
+    --bg-dark-panel: #1e293b;
+    --border-color: #cbd5e1;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --blue: #2563eb;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  /* Contenedor superior de 2 columnas (58% / 42%) */
+  .top-grid {
+    display: grid;
+    grid-template-columns: 58fr 42fr;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+  }
+
+  @media (max-width: 920px) {
+    html, body {
+      height: auto;
+      overflow: auto;
+    }
+    .top-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+
+  /* Encabezado Simulador */
+  .sim-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+  }
+
+  .sim-header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .sim-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  select {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 4px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  select:disabled {
+    background: #e2e8f0;
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  .market-status {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  /* Canvas Gráfico */
+  .canvas-wrapper {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 140px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background: #ffffff;
+    margin-bottom: 6px;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* Caja Tutor */
+  .tutor-box {
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    border-radius: 4px;
+    padding: 5px 8px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+  }
+
+  .tutor-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1d4ed8;
+    margin-bottom: 1px;
+  }
+
+  .tutor-text {
+    font-size: 12px;
+    color: #1e3a8a;
+    line-height: 1.3;
+  }
+
+  /* Controles Sliders */
+  .sliders-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 680px) {
+    .sliders-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .slider-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 6px 8px;
+  }
+
+  .slider-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .slider-label {
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .slider-input-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  .slider-input-group input[type="number"] {
+    width: 56px;
+    padding: 2px 4px;
+    font-size: 12px;
+    text-align: right;
+    border: 1px solid #94a3b8;
+    border-radius: 3px;
+    font-family: inherit;
+  }
+
+  .slider-desc {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin: 2px 0 4px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    cursor: pointer;
+  }
+
+  .range-blue { accent-color: var(--blue); }
+  .range-green { accent-color: var(--green); }
+  .range-red { accent-color: var(--red); }
+
+  /* Botones Simulador */
+  .sim-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sim-btns-left {
+    display: flex;
+    gap: 8px;
+  }
+
+  button {
+    font-family: inherit;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: opacity 0.15s, transform 0.05s;
+  }
+
+  button:hover:not(:disabled) {
+    opacity: 0.92;
+  }
+
+  button:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .btn-dark {
+    background: var(--bg-dark);
+    color: #fff;
+    padding: 6px 12px;
+    font-size: 12.5px;
+  }
+
+  .btn-light {
+    background: #e2e8f0;
+    color: #1e293b;
+    padding: 6px 12px;
+    font-size: 12.5px;
+  }
+
+  .btn-primary {
+    background: var(--blue);
+    color: #fff;
+    padding: 8px 14px;
+    font-size: 13.5px;
+  }
+
+  .mini-stats {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-secondary);
+  }
+
+  /* Panel Derecho: Quiz */
+  .quiz-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .quiz-subtitle {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--text-muted);
+    margin-top: 2px;
+    margin-bottom: 8px;
+  }
+
+  hr.divider {
+    border: 0;
+    border-top: 1px solid #cbd5e1;
+    margin-bottom: 10px;
+  }
+
+  .quiz-config {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 12.5px;
+    margin-bottom: 6px;
+  }
+
+  .quiz-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  .quiz-area {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    justify-content: space-between;
+    overflow-y: auto;
+  }
+
+  .quiz-area.active {
+    display: flex;
+  }
+
+  .quiz-progress {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 6px;
+  }
+
+  .quiz-question {
+    font-size: 14px;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 10px;
+    line-height: 1.35;
+  }
+
+  .options-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+
+  .option-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s;
+  }
+
+  .option-item:hover:not(.disabled) {
+    background: #e2e8f0;
+  }
+
+  .option-item.disabled {
+    cursor: default;
+  }
+
+  .option-item.correct {
+    background: #dcfce7;
+    border-color: #22c55e;
+  }
+
+  .option-item.incorrect {
+    background: #fee2e2;
+    border-color: #ef4444;
+  }
+
+  .option-item input[type="radio"] {
+    margin-top: 3px;
+    cursor: pointer;
+  }
+
+  .quiz-feedback {
+    font-size: 12.5px;
+    line-height: 1.4;
+    min-height: 36px;
+    margin-bottom: 10px;
+    font-weight: 500;
+  }
+
+  .quiz-buttons {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 8px;
+  }
+
+  .quiz-buttons-left {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Panel Inferior: Evaluación */
+  .bottom-panel {
+    background: var(--bg-dark);
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+
+  .eval-left {
+    min-width: 260px;
+  }
+
+  .eval-header {
+    font-size: 13px;
+    font-weight: 700;
+    color: #38bdf8;
+    margin-bottom: 4px;
+  }
+
+  .eval-score {
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 14px;
+    background: var(--bg-dark-panel);
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1px solid #334155;
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: #22c55e;
+    transition: width 0.3s ease;
+  }
+
+  .eval-right {
+    flex: 1;
+    background: var(--bg-dark-panel);
+    border-radius: 5px;
+    padding: 10px 14px;
+    min-width: 280px;
+  }
+
+  .eval-verdict {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #facc15;
+    margin-bottom: 4px;
+  }
+
+  .eval-diag {
+    font-size: 13px;
+    color: #e2e8f0;
+    line-height: 1.38;
+  }
+</style>
+</head>
+<body>
+
+  <div class="top-grid">
+    <!-- PANEL IZQUIERDO: SIMULADOR -->
+    <section class="panel">
+      <div class="sim-header">
+        <div class="sim-header-left">
+          <span class="sim-title">📊 Simulador:</span>
+          <select id="select-escenario" aria-label="Seleccionar escenario"></select>
+        </div>
+        <div id="lbl-estado-mercado" class="market-status">✅ EQUILIBRIO</div>
+      </div>
+
+      <div class="canvas-wrapper">
+        <canvas id="grafico-canvas"></canvas>
+      </div>
+
+      <div class="tutor-box">
+        <div class="tutor-title">💡 Retroalimentación en tiempo real:</div>
+        <div id="lbl-tutor-texto" class="tutor-text"></div>
+      </div>
+
+      <div class="sliders-grid">
+        <!-- Control 1: Demanda -->
+        <div class="slider-card">
+          <div class="slider-top">
+            <span class="slider-label" style="color: #2563eb;">1. Demanda (Curva)</span>
+            <div class="slider-input-group">
+              <span>Pos:</span>
+              <input type="number" id="input-demanda" step="0.1" min="0" max="300" value="100.0">
+            </div>
+          </div>
+          <div id="desc-demanda" class="slider-desc">Preferencias, ingresos o población</div>
+          <input type="range" id="slider-demanda" class="range-blue" min="0" max="300" step="0.5" value="100">
+        </div>
+
+        <!-- Control 2: Oferta -->
+        <div class="slider-card">
+          <div class="slider-top">
+            <span class="slider-label" style="color: #16a34a;">2. Oferta (Curva)</span>
+            <div class="slider-input-group">
+              <span>Pos:</span>
+              <input type="number" id="input-oferta" step="0.1" min="-300" max="300" value="20.0">
+            </div>
+          </div>
+          <div id="desc-oferta" class="slider-desc">Costos de producción, tecnología o clima</div>
+          <input type="range" id="slider-oferta" class="range-green" min="-300" max="300" step="0.5" value="20">
+        </div>
+
+        <!-- Control 3: Precio -->
+        <div class="slider-card">
+          <div class="slider-top">
+            <span class="slider-label" style="color: #dc2626;">3. Precio ($)</span>
+            <div class="slider-input-group">
+              <span>$:</span>
+              <input type="number" id="input-precio" step="0.1" min="0" max="250" value="40.0">
+            </div>
+          </div>
+          <div class="slider-desc">Mueve Qd y Qs sobre curva</div>
+          <input type="range" id="slider-precio" class="range-red" min="0" max="250" step="0.5" value="40">
+        </div>
+      </div>
+
+      <div class="sim-actions">
+        <div class="sim-btns-left">
+          <button type="button" id="btn-equilibrio" class="btn-dark">⚖️ Fijar Precio de Equilibrio</button>
+          <button type="button" id="btn-reiniciar" class="btn-light">🔄 Reiniciar</button>
+        </div>
+        <div id="lbl-datos-mini" class="mini-stats">P: $40.0 | Qd: 60 | Qs: 60 | Eq: $40.0</div>
+      </div>
+    </section>
+
+    <!-- PANEL DERECHO: QUIZ -->
+    <section class="panel">
+      <div class="quiz-title">📝 Quiz de Comprensión</div>
+      <div class="quiz-subtitle">Comprueba tu respuesta manipulando el gráfico izquierdo.</div>
+      <hr class="divider">
+
+      <div class="quiz-config">
+        <label for="select-cantidad">Cantidad:</label>
+        <select id="select-cantidad">
+          <option value="5">5</option>
+          <option value="10" selected>10</option>
+          <option value="20">20</option>
+          <option value="30">30</option>
+        </select>
+
+        <label for="select-dificultad">Dificultad:</label>
+        <select id="select-dificultad">
+          <option value="Todas" selected>Todas</option>
+          <option value="Básica">Básica</option>
+          <option value="Intermedia">Intermedia</option>
+          <option value="Avanzada">Avanzada</option>
+        </select>
+      </div>
+
+      <div class="quiz-hint">Elige las opciones y luego presiona Iniciar.</div>
+
+      <button type="button" id="btn-iniciar-quiz" class="btn-primary" style="width: 100%; margin-bottom: 10px;">
+        ▶ Iniciar cuestionario
+      </button>
+
+      <div id="area-quiz" class="quiz-area">
+        <div>
+          <div id="lbl-progreso-quiz" class="quiz-progress"></div>
+          <div id="lbl-pregunta" class="quiz-question"></div>
+          <div id="opciones-container" class="options-list"></div>
+          <div id="lbl-feedback" class="quiz-feedback"></div>
+        </div>
+
+        <div class="quiz-buttons">
+          <div class="quiz-buttons-left">
+            <button type="button" id="btn-verificar" class="btn-primary" style="padding: 6px 14px; font-size: 13px;">✔ Verificar</button>
+            <button type="button" id="btn-siguiente" class="btn-dark" disabled>Siguiente ➔</button>
+          </div>
+          <button type="button" id="btn-nueva-ronda" class="btn-light">Nueva ronda</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- PANEL INFERIOR: EVALUACIÓN -->
+  <footer class="bottom-panel">
+    <div class="eval-left">
+      <div class="eval-header">🎓 EVALUACIÓN DE APRENDIZAJE</div>
+      <div id="lbl-score-detalle" class="eval-score">Aciertos: 0 / 10  |  Dominio: 0%</div>
+      <div class="progress-track">
+        <div id="barra-progreso" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <div class="eval-right">
+      <div id="lbl-veredicto" class="eval-verdict">ESTADO: LISTO PARA EVALUAR</div>
+      <div id="lbl-diagnostico" class="eval-diag"></div>
+    </div>
+  </footer>
+
+<script>
+(() => {
+  // =========================================================================
+  // CONSTANTES Y ESTADO DEL MODELO ECONÓMICO
+  // =========================================================================
+  const MAX_CANTIDAD = 300.0;
+  const MAX_PRECIO = 250.0;
+  const PASO_CUADRICULA = 20;
+
+  const MIN_DEMANDA = 0.0;
+  const MAX_DEMANDA = MAX_CANTIDAD;
+  const MIN_OFERTA = -MAX_CANTIDAD;
+  const MAX_OFERTA = MAX_CANTIDAD;
+  const MIN_PRECIO = 0.0;
+  const MAX_PRECIO_SLIDER = MAX_PRECIO;
+
+  const ESCENARIOS = {
+    "Mercado General (Bien Estándar)": {
+      unidad: "unidades",
+      demanda_desc: "Preferencias, ingresos o población",
+      oferta_desc: "Costos de producción, tecnología o clima"
+    },
+    "Café en Grano (Alimentos)": {
+      unidad: "sacos",
+      demanda_desc: "Moda por cafeterías o invierno (+ consumo)",
+      oferta_desc: "Cosecha abundante o sequía en cultivos"
+    },
+    "Mascarillas (Crisis Sanitaria)": {
+      unidad: "cajas",
+      demanda_desc: "Alerta sanitaria o miedo al contagio",
+      oferta_desc: "Fábricas nuevas produciendo insumos"
+    },
+    "Viajes en App (Transporte)": {
+      unidad: "viajes",
+      demanda_desc: "Lluvia o salida de un concierto",
+      oferta_desc: "Conductores conectados o precio gasolina"
+    }
+  };
+
+  const state = {
+    escenarioActual: "Mercado General (Bien Estándar)",
+    demandaBase: 100.0,
+    ofertaBase: 20.0,
+    precioActual: 40.0,
+    pendiente: 1.0,
+    elementoArrastrado: null,
+    ultimoXArrastre: null,
+    ultimoYArrastre: null,
+    plotGeom: null,
+
+    // Quiz
+    bancoPreguntas: [],
+    preguntasActivas: [],
+    idxPregunta: 0,
+    puntaje: 0,
+    respondidas: 0,
+    temasFallados: [],
+    respuestaSeleccionada: -1,
+    preguntaVerificada: false
+  };
+
+  // =========================================================================
+  // BANCO DE PREGUNTAS (30 BASE + 60 GENERADAS = 90 PREGUNTAS)
+  // =========================================================================
+  function construirBancoPreguntas() {
+    const base = [
+      {
+        tema: "Desplazamiento de la Demanda",
+        pregunta: "Si aumenta el ingreso de los consumidores o un producto se pone de moda (sin cambiar su precio inicial), ¿qué ocurre?",
+        opciones: [
+          "Aumenta la Cantidad Demandada (movimiento sobre la curva).",
+          "Aumenta la Demanda (toda la curva se desplaza a la derecha).",
+          "La curva de Oferta se desplaza hacia la izquierda."
+        ],
+        correcta: 1,
+        retro_ok: "¡Excelente! Al cambiar un factor distinto al precio (ingresos o gustos), los consumidores compran más a CUALQUIER precio, desplazando toda la curva.",
+        retro_error: [
+          "Confundiste 'Demanda' con 'Cantidad Demandada'. Solo nos movemos sobre la misma curva cuando cambia el PRECIO del propio producto.",
+          "",
+          "Los gustos o ingresos afectan a los compradores (Demanda), no a los costos de los productores (Oferta)."
+        ]
+      },
+      {
+        tema: "Ley de la Demanda (Precio vs. Cantidad)",
+        pregunta: "Cuando el precio de un producto sube significativamente y los consumidores compran menos, ¿cómo se denomina este fenómeno?",
+        opciones: [
+          "Disminución de la Demanda (desplazamiento a la izquierda).",
+          "Disminución de la Cantidad Demandada (movimiento sobre la curva).",
+          "Exceso de demanda o escasez."
+        ],
+        correcta: 1,
+        retro_ok: "¡Exacto! La Ley de la Demanda indica que si el precio sube, la CANTIDAD demandada baja, deslizándose el punto sobre la misma recta.",
+        retro_error: [
+          "Error común: el precio NO desplaza la curva de demanda; únicamente provoca un movimiento de un punto a otro sobre la misma curva.",
+          "",
+          "Un precio alto reduce las ganas de comprar, por lo que no genera escasez sino excedente."
+        ]
+      },
+      {
+        tema: "Desequilibrio: Escasez",
+        pregunta: "Si el precio en el mercado se fija POR DEBAJO del punto de equilibrio, ¿qué ocurrirá?",
+        opciones: [
+          "Excedente: sobrará mercancía sin vender.",
+          "El mercado se mantiene en equilibrio automático.",
+          "Escasez: la cantidad demandada superará a la cantidad ofertada."
+        ],
+        correcta: 2,
+        retro_ok: "¡Muy bien! Un precio bajo atrae a muchos compradores (Qd alta) pero desanima a los productores (Qs baja), creando escasez.",
+        retro_error: [
+          "Al revés: los excedentes ocurren cuando el precio es demasiado ALTO, no cuando es bajo.",
+          "Solo hay equilibrio cuando el precio coincide con el cruce de ambas curvas.",
+          ""
+        ]
+      },
+      {
+        tema: "Desplazamiento de la Oferta",
+        pregunta: "Una nueva tecnología reduce los costos de producción de las empresas. ¿Cómo afecta esto al gráfico?",
+        opciones: [
+          "La curva de Oferta se desplaza a la derecha (aumenta la oferta).",
+          "Aumenta la Cantidad Ofertada sin mover la curva verde.",
+          "La curva de Demanda se desplaza hacia arriba."
+        ],
+        correcta: 0,
+        retro_ok: "¡Correcto! Producir más barato permite ofrecer mayor cantidad a cada nivel de precio, desplazando toda la curva de oferta.",
+        retro_error: [
+          "",
+          "Los costos de producción son un factor externo al precio; por lo tanto, trasladan toda la curva de oferta.",
+          "La tecnología de producción reduce costos de las empresas (Oferta), no cambia directamente los deseos del comprador."
+        ]
+      },
+      {
+        tema: "Equilibrio de Mercado",
+        pregunta: "¿Qué condición define al Punto de Equilibrio en cualquier mercado libre?",
+        opciones: [
+          "Los productores obtienen la máxima ganancia posible.",
+          "La Cantidad Demandada es exactamente igual a la Cantidad Ofertada.",
+          "El precio del producto es igual a cero."
+        ],
+        correcta: 1,
+        retro_ok: "¡Perfecto! En el punto de equilibrio se vacía el mercado: todo lo que los vendedores ofrecen a ese precio es adquirido por los compradores.",
+        retro_error: [
+          "El equilibrio no maximiza el precio, sino que iguala los planes de compra y venta.",
+          "",
+          "Si el precio fuera cero, habría una demanda enorme y prácticamente nadie querría producir."
+        ]
+      },
+      {
+        tema: "Ley de la demanda",
+        pregunta: "Si el precio de las entradas de cine baja y todo lo demás se mantiene, ¿qué ocurre?",
+        opciones: ["Aumenta la cantidad demandada.", "La demanda se desplaza a la izquierda.", "Disminuye la oferta."],
+        correcta: 0,
+        retro_ok: "Una baja del precio aumenta la cantidad demandada; es un movimiento sobre la curva de demanda.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Una baja del precio aumenta la cantidad demandada; es un movimiento sobre la curva de demanda.",
+          "Revisa el concepto: Una baja del precio aumenta la cantidad demandada; es un movimiento sobre la curva de demanda."
+        ]
+      },
+      {
+        tema: "Ley de la oferta",
+        pregunta: "Si sube el precio del pan, manteniéndose los costos, ¿cómo suelen responder los productores?",
+        opciones: ["Disminuye la oferta completa.", "Aumenta la cantidad ofertada.", "La demanda se desplaza a la derecha."],
+        correcta: 1,
+        retro_ok: "Un precio más alto incentiva una mayor cantidad ofertada, sin desplazar la curva de oferta.",
+        retro_error: [
+          "Revisa el concepto: Un precio más alto incentiva una mayor cantidad ofertada, sin desplazar la curva de oferta.",
+          "",
+          "Revisa el concepto: Un precio más alto incentiva una mayor cantidad ofertada, sin desplazar la curva de oferta."
+        ]
+      },
+      {
+        tema: "Bienes sustitutos",
+        pregunta: "Si aumenta el precio del té y el café es un sustituto cercano, ¿qué puede pasar con la demanda de café?",
+        opciones: ["Disminuye.", "No puede cambiar.", "Aumenta."],
+        correcta: 2,
+        retro_ok: "Al encarecerse un sustituto, algunos consumidores pasan a comprar café y su demanda aumenta.",
+        retro_error: [
+          "Revisa el concepto: Al encarecerse un sustituto, algunos consumidores pasan a comprar café y su demanda aumenta.",
+          "Revisa el concepto: Al encarecerse un sustituto, algunos consumidores pasan a comprar café y su demanda aumenta.",
+          ""
+        ]
+      },
+      {
+        tema: "Bienes complementarios",
+        pregunta: "Si sube mucho el precio de las impresoras, ¿qué puede suceder con la demanda de tinta compatible?",
+        opciones: ["Disminuye.", "Aumenta necesariamente.", "Solo cambia la cantidad ofertada de tinta."],
+        correcta: 0,
+        retro_ok: "Impresoras y tinta son complementarios: si se compran menos impresoras, puede caer la demanda de tinta.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Impresoras y tinta son complementarios: si se compran menos impresoras, puede caer la demanda de tinta.",
+          "Revisa el concepto: Impresoras y tinta son complementarios: si se compran menos impresoras, puede caer la demanda de tinta."
+        ]
+      },
+      {
+        tema: "Costos de producción",
+        pregunta: "Una sequía eleva el costo de producir verduras. ¿Qué ocurre con su oferta?",
+        opciones: ["Se desplaza a la derecha.", "Se desplaza a la izquierda.", "Aumenta la cantidad demandada."],
+        correcta: 1,
+        retro_ok: "Un aumento del costo de producción reduce la oferta a cada precio y desplaza su curva a la izquierda.",
+        retro_error: [
+          "Revisa el concepto: Un aumento del costo de producción reduce la oferta a cada precio y desplaza su curva a la izquierda.",
+          "",
+          "Revisa el concepto: Un aumento del costo de producción reduce la oferta a cada precio y desplaza su curva a la izquierda."
+        ]
+      },
+      {
+        tema: "Tecnología y oferta",
+        pregunta: "Una máquina permite fabricar zapatos con menos recursos. ¿Qué efecto es esperable?",
+        opciones: ["Caída de la demanda.", "Movimiento sobre la misma curva de oferta.", "Aumento de la oferta."],
+        correcta: 2,
+        retro_ok: "Una mejora tecnológica reduce costos y permite ofrecer más a cada precio.",
+        retro_error: [
+          "Revisa el concepto: Una mejora tecnológica reduce costos y permite ofrecer más a cada precio.",
+          "Revisa el concepto: Una mejora tecnológica reduce costos y permite ofrecer más a cada precio.",
+          ""
+        ]
+      },
+      {
+        tema: "Expectativas de consumidores",
+        pregunta: "Si las personas esperan que mañana suba mucho el precio de un producto, ¿qué puede ocurrir hoy?",
+        opciones: ["Aumenta su demanda actual.", "Disminuye necesariamente su oferta actual.", "Se reduce automáticamente su precio actual."],
+        correcta: 0,
+        retro_ok: "La expectativa de aumentos futuros puede incentivar compras anticipadas y elevar la demanda de hoy.",
+        retro_error: [
+          "",
+          "Revisa el concepto: La expectativa de aumentos futuros puede incentivar compras anticipadas y elevar la demanda de hoy.",
+          "Revisa el concepto: La expectativa de aumentos futuros puede incentivar compras anticipadas y elevar la demanda de hoy."
+        ]
+      },
+      {
+        tema: "Cantidad demandada y demanda",
+        pregunta: "¿Cuál de estos cambios desplaza la curva de demanda de un bien normal?",
+        opciones: ["Una reducción de su propio precio.", "Un aumento del ingreso de los consumidores.", "Un alza de su propio precio."],
+        correcta: 1,
+        retro_ok: "Para un bien normal, un mayor ingreso aumenta la demanda; cambiar su precio solo mueve el punto sobre la curva.",
+        retro_error: [
+          "Revisa el concepto: Para un bien normal, un mayor ingreso aumenta la demanda; cambiar su precio solo mueve el punto sobre la curva.",
+          "",
+          "Revisa el concepto: Para un bien normal, un mayor ingreso aumenta la demanda; cambiar su precio solo mueve el punto sobre la curva."
+        ]
+      },
+      {
+        tema: "Equilibrio de mercado",
+        pregunta: "En un mercado competitivo, el precio de equilibrio se ubica donde...",
+        opciones: ["La cantidad ofertada es cero.", "La demanda siempre es máxima.", "La cantidad demandada iguala a la ofertada."],
+        correcta: 2,
+        retro_ok: "En el equilibrio coinciden los planes de compra y venta: Qd = Qs.",
+        retro_error: [
+          "Revisa el concepto: En el equilibrio coinciden los planes de compra y venta: Qd = Qs.",
+          "Revisa el concepto: En el equilibrio coinciden los planes de compra y venta: Qd = Qs.",
+          ""
+        ]
+      },
+      {
+        tema: "Escasez",
+        pregunta: "Cuando Qd es mayor que Qs al precio vigente, existe...",
+        opciones: ["Escasez.", "Excedente.", "Equilibrio."],
+        correcta: 0,
+        retro_ok: "Si se quiere comprar más de lo que se ofrece, hay escasez.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Si se quiere comprar más de lo que se ofrece, hay escasez.",
+          "Revisa el concepto: Si se quiere comprar más de lo que se ofrece, hay escasez."
+        ]
+      },
+      {
+        tema: "Excedente",
+        pregunta: "Cuando Qs es mayor que Qd al precio vigente, existe...",
+        opciones: ["Escasez.", "Excedente.", "Igualdad de cantidades."],
+        correcta: 1,
+        retro_ok: "Si los productores ofrecen más de lo que se compra, queda un excedente.",
+        retro_error: [
+          "Revisa el concepto: Si los productores ofrecen más de lo que se compra, queda un excedente.",
+          "",
+          "Revisa el concepto: Si los productores ofrecen más de lo que se compra, queda un excedente."
+        ]
+      },
+      {
+        tema: "Ajuste de precios",
+        pregunta: "Si hay excedente en un mercado competitivo, ¿hacia dónde tendería el precio?",
+        opciones: ["A subir indefinidamente.", "A mantenerse por definición.", "A bajar."],
+        correcta: 2,
+        retro_ok: "Un excedente presiona el precio hacia abajo hasta acercarse al equilibrio, si los precios son flexibles.",
+        retro_error: [
+          "Revisa el concepto: Un excedente presiona el precio hacia abajo hasta acercarse al equilibrio, si los precios son flexibles.",
+          "Revisa el concepto: Un excedente presiona el precio hacia abajo hasta acercarse al equilibrio, si los precios son flexibles.",
+          ""
+        ]
+      },
+      {
+        tema: "Ajuste de precios",
+        pregunta: "Si hay escasez en un mercado competitivo y los precios son flexibles, ¿qué tendencia aparece?",
+        opciones: ["El precio tiende a subir.", "El precio tiende a bajar.", "La oferta desaparece."],
+        correcta: 0,
+        retro_ok: "La escasez genera presión alcista sobre el precio, acercando Qd y Qs.",
+        retro_error: [
+          "",
+          "Revisa el concepto: La escasez genera presión alcista sobre el precio, acercando Qd y Qs.",
+          "Revisa el concepto: La escasez genera presión alcista sobre el precio, acercando Qd y Qs."
+        ]
+      },
+      {
+        tema: "Desplazamientos simultáneos",
+        pregunta: "Si aumenta la demanda y la oferta no cambia, ¿qué ocurre normalmente con el precio y la cantidad de equilibrio?",
+        opciones: ["Ambos disminuyen.", "Ambos aumentan.", "El precio disminuye y la cantidad aumenta."],
+        correcta: 1,
+        retro_ok: "Con oferta constante, una demanda mayor eleva tanto el precio como la cantidad de equilibrio.",
+        retro_error: [
+          "Revisa el concepto: Con oferta constante, una demanda mayor eleva tanto el precio como la cantidad de equilibrio.",
+          "",
+          "Revisa el concepto: Con oferta constante, una demanda mayor eleva tanto el precio como la cantidad de equilibrio."
+        ]
+      },
+      {
+        tema: "Desplazamientos simultáneos",
+        pregunta: "Si aumenta la oferta y la demanda permanece igual, ¿qué ocurre normalmente?",
+        opciones: ["Suben precio y cantidad.", "Sube el precio y baja la cantidad.", "Baja el precio y aumenta la cantidad."],
+        correcta: 2,
+        retro_ok: "Una oferta mayor, con demanda constante, reduce el precio y eleva la cantidad de equilibrio.",
+        retro_error: [
+          "Revisa el concepto: Una oferta mayor, con demanda constante, reduce el precio y eleva la cantidad de equilibrio.",
+          "Revisa el concepto: Una oferta mayor, con demanda constante, reduce el precio y eleva la cantidad de equilibrio.",
+          ""
+        ]
+      },
+      {
+        tema: "Desplazamiento de la demanda",
+        pregunta: "Una campaña publicitaria muy efectiva aumenta las preferencias por un producto. ¿Qué se desplaza?",
+        opciones: ["La demanda hacia la derecha.", "La oferta hacia la izquierda.", "Solo la cantidad ofertada."],
+        correcta: 0,
+        retro_ok: "Al cambiar los gustos, aumenta la demanda a cada precio y se desplaza toda su curva.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Al cambiar los gustos, aumenta la demanda a cada precio y se desplaza toda su curva.",
+          "Revisa el concepto: Al cambiar los gustos, aumenta la demanda a cada precio y se desplaza toda su curva."
+        ]
+      },
+      {
+        tema: "Oferta y clima",
+        pregunta: "Una cosecha excepcionalmente buena incrementa la producción de trigo. ¿Qué efecto es más probable?",
+        opciones: ["Disminución de la demanda.", "Aumento de la oferta.", "Alza necesaria del precio."],
+        correcta: 1,
+        retro_ok: "Una cosecha abundante incrementa la cantidad disponible a cada precio: aumenta la oferta.",
+        retro_error: [
+          "Revisa el concepto: Una cosecha abundante incrementa la cantidad disponible a cada precio: aumenta la oferta.",
+          "",
+          "Revisa el concepto: Una cosecha abundante incrementa la cantidad disponible a cada precio: aumenta la oferta."
+        ]
+      },
+      {
+        tema: "Precio máximo",
+        pregunta: "Un precio máximo obligatorio fijado por debajo del equilibrio suele producir...",
+        opciones: ["Un excedente.", "Ningún efecto.", "Escasez."],
+        correcta: 2,
+        retro_ok: "Un techo de precio bajo el equilibrio hace que Qd supere a Qs y genera escasez.",
+        retro_error: [
+          "Revisa el concepto: Un techo de precio bajo el equilibrio hace que Qd supere a Qs y genera escasez.",
+          "Revisa el concepto: Un techo de precio bajo el equilibrio hace que Qd supere a Qs y genera escasez.",
+          ""
+        ]
+      },
+      {
+        tema: "Precio mínimo",
+        pregunta: "Un precio mínimo obligatorio fijado por encima del equilibrio suele producir...",
+        opciones: ["Excedente.", "Escasez.", "Una igualdad automática de Qd y Qs."],
+        correcta: 0,
+        retro_ok: "Un piso de precio sobre el equilibrio provoca Qs mayor que Qd y genera excedente.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Un piso de precio sobre el equilibrio provoca Qs mayor que Qd y genera excedente.",
+          "Revisa el concepto: Un piso de precio sobre el equilibrio provoca Qs mayor que Qd y genera excedente."
+        ]
+      },
+      {
+        tema: "Mercados y población",
+        pregunta: "Si aumenta la población que consume un bien, sin otros cambios, ¿qué suele ocurrir?",
+        opciones: ["Disminuye la cantidad ofertada.", "Aumenta la demanda.", "Disminuye la demanda."],
+        correcta: 1,
+        retro_ok: "Más compradores potenciales pueden aumentar la demanda total del mercado.",
+        retro_error: [
+          "Revisa el concepto: Más compradores potenciales pueden aumentar la demanda total del mercado.",
+          "",
+          "Revisa el concepto: Más compradores potenciales pueden aumentar la demanda total del mercado."
+        ]
+      },
+      {
+        tema: "Lectura del gráfico",
+        pregunta: "En el gráfico tradicional con precio en el eje vertical, ¿qué pendiente tiene la curva de demanda?",
+        opciones: ["Positiva.", "Horizontal en todos los casos.", "Negativa."],
+        correcta: 2,
+        retro_ok: "La curva de demanda habitual es descendente: a precios más altos se demanda menos cantidad.",
+        retro_error: [
+          "Revisa el concepto: La curva de demanda habitual es descendente: a precios más altos se demanda menos cantidad.",
+          "Revisa el concepto: La curva de demanda habitual es descendente: a precios más altos se demanda menos cantidad.",
+          ""
+        ]
+      },
+      {
+        tema: "Lectura del gráfico",
+        pregunta: "En el gráfico tradicional con precio en el eje vertical, ¿qué pendiente tiene la curva de oferta?",
+        opciones: ["Positiva.", "Negativa.", "Siempre vertical."],
+        correcta: 0,
+        retro_ok: "La oferta suele ser ascendente: a precios más altos los productores ofrecen más.",
+        retro_error: [
+          "",
+          "Revisa el concepto: La oferta suele ser ascendente: a precios más altos los productores ofrecen más.",
+          "Revisa el concepto: La oferta suele ser ascendente: a precios más altos los productores ofrecen más."
+        ]
+      },
+      {
+        tema: "Calcular cantidad demandada",
+        pregunta: "Si Qd = 100 - P y el precio es 30, ¿cuánto vale Qd?",
+        opciones: ["30 unidades.", "70 unidades.", "130 unidades."],
+        correcta: 1,
+        retro_ok: "Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.",
+        retro_error: [
+          "Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades.",
+          "",
+          "Revisa el concepto: Sustituyendo P = 30: Qd = 100 - 30 = 70 unidades."
+        ]
+      },
+      {
+        tema: "Calcular cantidad ofertada",
+        pregunta: "Si Qs = 20 + P y el precio es 30, ¿cuánto vale Qs?",
+        opciones: ["20 unidades.", "30 unidades.", "50 unidades."],
+        correcta: 2,
+        retro_ok: "Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.",
+        retro_error: [
+          "Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.",
+          "Revisa el concepto: Sustituyendo P = 30: Qs = 20 + 30 = 50 unidades.",
+          ""
+        ]
+      },
+      {
+        tema: "Calcular equilibrio",
+        pregunta: "Si Qd = 100 - P y Qs = 20 + P, ¿cuál es el precio de equilibrio?",
+        opciones: ["$40.", "$60.", "$80."],
+        correcta: 0,
+        retro_ok: "Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = 40.",
+        retro_error: [
+          "",
+          "Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = 40.",
+          "Revisa el concepto: Igualando 100 - P = 20 + P, tenemos 80 = 2P, por tanto P = 40."
+        ]
+      }
+    ];
+
+    const niveles = [
+      "Intermedia", "Básica", "Básica", "Intermedia", "Básica",
+      "Básica", "Básica", "Intermedia", "Intermedia", "Intermedia",
+      "Intermedia", "Intermedia", "Básica", "Básica", "Básica",
+      "Básica", "Intermedia", "Avanzada", "Avanzada", "Intermedia",
+      "Intermedia", "Avanzada", "Avanzada", "Avanzada", "Básica",
+      "Avanzada", "Avanzada", "Avanzada", "Avanzada", "Avanzada"
+    ];
+
+    base.forEach((q, idx) => {
+      q.dificultad = niveles[idx];
+    });
+
+    const adicionales = [];
+    const agregar = (nivel, tema, enunciado, opciones, correcta, explicacion) => {
+      adicionales.push({
+        dificultad: nivel,
+        tema,
+        pregunta: enunciado,
+        opciones,
+        correcta,
+        retro_ok: explicacion,
+        retro_error: [
+          "Revisa este concepto: " + explicacion,
+          "Revisa este concepto: " + explicacion,
+          "Revisa este concepto: " + explicacion
+        ]
+      });
+    };
+
+    const productos = [
+      "pan", "bicicletas", "cuadernos", "zapatos", "manzanas",
+      "computadores", "poleras", "juguetes", "arroz", "lámparas"
+    ];
+
+    for (const producto of productos) {
+      agregar(
+        "Básica",
+        "Ley de la demanda",
+        `Si aumenta el precio de ${producto} y todo lo demás se mantiene, ¿qué pasa con la cantidad demandada?`,
+        ["Disminuye.", "Aumenta.", "No cambia nunca."],
+        0,
+        "Al subir el precio propio de un bien, suele disminuir su cantidad demandada."
+      );
+      agregar(
+        "Básica",
+        "Ley de la oferta",
+        `Si aumenta el precio de ${producto} y los costos no cambian, ¿qué sucede con la cantidad ofertada?`,
+        ["Disminuye.", "Aumenta.", "La oferta desaparece."],
+        1,
+        "Un mayor precio incentiva a ofrecer más, moviéndose sobre la curva de oferta."
+      );
+    }
+
+    const casosDemanda = [
+      ["helados", "una ola de calor", "aumenta"],
+      ["paraguas", "se pronostican lluvias", "aumenta"],
+      ["entradas de cine", "mejoran las preferencias por el cine", "aumenta"],
+      ["bicicletas", "crece la población que las utiliza", "aumenta"],
+      ["té", "más personas prefieren el té", "aumenta"],
+      ["abrigos", "se aproxima un invierno muy frío", "aumenta"],
+      ["refrescos", "los compradores prefieren agua", "disminuye"],
+      ["periódicos impresos", "los lectores migran a formatos digitales", "disminuye"],
+      ["entradas a un evento", "disminuye el interés del público", "disminuye"],
+      ["ropa de verano", "comienza la temporada fría", "disminuye"]
+    ];
+
+    for (const [producto, evento, direccion] of casosDemanda) {
+      agregar(
+        "Intermedia",
+        "Factores de demanda",
+        `En el mercado de ${producto}, ${evento}. Sin cambiar su precio inicial, ¿qué ocurre?`,
+        [
+          `La demanda de ${producto} ${direccion}.`,
+          `La oferta de ${producto} aumenta automáticamente.`,
+          "Solo hay movimiento sobre la curva por cambio del precio propio."
+        ],
+        0,
+        `El cambio de preferencias, clima o población es externo al precio: la demanda ${direccion}.`
+      );
+    }
+
+    const casosOferta = [
+      ["pan", "baja el costo de la harina", "aumenta"],
+      ["tomates", "una cosecha abundante mejora la producción", "aumenta"],
+      ["zapatos", "una máquina reduce el tiempo de fabricación", "aumenta"],
+      ["muebles", "se abarata la madera", "aumenta"],
+      ["computadores", "mejora la productividad de las fábricas", "aumenta"],
+      ["café", "una sequía destruye parte de la cosecha", "disminuye"],
+      ["trigo", "sube mucho el costo de fertilizantes", "disminuye"],
+      ["ropa", "una falla paraliza varias fábricas", "disminuye"],
+      ["transporte", "se encarece fuertemente el combustible", "disminuye"],
+      ["frutas", "una helada daña los cultivos", "disminuye"]
+    ];
+
+    for (const [producto, evento, direccion] of casosOferta) {
+      agregar(
+        "Intermedia",
+        "Factores de oferta",
+        `En el mercado de ${producto}, ${evento}. ¿Qué efecto tiene sobre la curva de oferta?`,
+        [
+          `La oferta ${direccion}.`,
+          "La demanda aumenta necesariamente.",
+          "No se modifica ninguna curva."
+        ],
+        0,
+        `Una variación de los costos o de la tecnología afecta la producción: la oferta ${direccion}.`
+      );
+    }
+
+    for (let i = 0; i < 10; i++) {
+      const a = 100 + 10 * i;
+      const c = 20 + 2 * i;
+      const b = 1 + (i % 3);
+      const pe = (a - c) / (2 * b);
+      const peStr = Number.isInteger(pe) ? `${pe}` : `${Number(pe.toFixed(2))}`;
+      const pePlusStr = Number.isInteger(pe + 10) ? `${pe + 10}` : `${Number((pe + 10).toFixed(2))}`;
+      const peMinus = Math.max(0, pe - 10);
+      const peMinusStr = Number.isInteger(peMinus) ? `${peMinus}` : `${Number(peMinus.toFixed(2))}`;
+
+      agregar(
+        "Avanzada",
+        "Cálculo de equilibrio",
+        `Si Qd = ${a} - ${b}P y Qs = ${c} + ${b}P, ¿cuál es el precio de equilibrio?`,
+        [`$${peStr}`, `$${pePlusStr}`, `$${peMinusStr}`],
+        0,
+        `Igualando Qd y Qs: ${a} - ${b}P = ${c} + ${b}P, por tanto P = ${peStr}.`
+      );
+    }
+
+    for (let i = 0; i < 10; i++) {
+      const a = 120 + i * 10;
+      const c = 10 + i * 3;
+      const pActual = 20 + i * 2;
+      const qd = a - pActual;
+      const qs = c + pActual;
+      const diferencia = qd - qs;
+      const situacion = diferencia > 0 ? "escasez" : diferencia < 0 ? "excedente" : "equilibrio";
+      const capSituacion = situacion.charAt(0).toUpperCase() + situacion.slice(1);
+
+      agregar(
+        "Avanzada",
+        "Desequilibrio cuantitativo",
+        `Con Qd = ${a} - P y Qs = ${c} + P, si P = ${pActual}, ¿cuál es el resultado?`,
+        [
+          `${capSituacion} de ${Math.abs(diferencia)} unidades.`,
+          `Equilibrio de ${qd} unidades.`,
+          `Excedente de ${Math.abs(diferencia) + 20} unidades.`
+        ],
+        0,
+        `Qd = ${qd}, Qs = ${qs}; la diferencia Qd - Qs es ${diferencia}. Hay ${situacion} de ${Math.abs(diferencia)} unidades.`
+      );
+    }
+
+    return [...base, ...adicionales];
+  }
+
+  // =========================================================================
+  // REFERENCIAS DOM
+  // =========================================================================
+  const el = {
+    selectEscenario: document.getElementById("select-escenario"),
+    lblEstadoMercado: document.getElementById("lbl-estado-mercado"),
+    canvas: document.getElementById("grafico-canvas"),
+    lblTutorTexto: document.getElementById("lbl-tutor-texto"),
+
+    descDemanda: document.getElementById("desc-demanda"),
+    inputDemanda: document.getElementById("input-demanda"),
+    sliderDemanda: document.getElementById("slider-demanda"),
+
+    descOferta: document.getElementById("desc-oferta"),
+    inputOferta: document.getElementById("input-oferta"),
+    sliderOferta: document.getElementById("slider-oferta"),
+
+    inputPrecio: document.getElementById("input-precio"),
+    sliderPrecio: document.getElementById("slider-precio"),
+
+    btnEquilibrio: document.getElementById("btn-equilibrio"),
+    btnReiniciar: document.getElementById("btn-reiniciar"),
+    lblDatosMini: document.getElementById("lbl-datos-mini"),
+
+    selectCantidad: document.getElementById("select-cantidad"),
+    selectDificultad: document.getElementById("select-dificultad"),
+    btnIniciarQuiz: document.getElementById("btn-iniciar-quiz"),
+    areaQuiz: document.getElementById("area-quiz"),
+    lblProgresoQuiz: document.getElementById("lbl-progreso-quiz"),
+    lblPregunta: document.getElementById("lbl-pregunta"),
+    opcionesContainer: document.getElementById("opciones-container"),
+    lblFeedback: document.getElementById("lbl-feedback"),
+    btnVerificar: document.getElementById("btn-verificar"),
+    btnSiguiente: document.getElementById("btn-siguiente"),
+    btnNuevaRonda: document.getElementById("btn-nueva-ronda"),
+
+    lblScoreDetalle: document.getElementById("lbl-score-detalle"),
+    barraProgreso: document.getElementById("barra-progreso"),
+    lblVeredicto: document.getElementById("lbl-veredicto"),
+    lblDiagnostico: document.getElementById("lbl-diagnostico")
+  };
+
+  // =========================================================================
+  // LÓGICA DEL SIMULADOR
+  // =========================================================================
+  function calcularValores() {
+    const A = state.demandaBase;
+    const C = state.ofertaBase;
+    const P = state.precioActual;
+    const b = state.pendiente;
+
+    const qd = Math.max(0, A - b * P);
+    const qs = Math.max(0, C + b * P);
+    const p_eq = (A - C) / (2 * b);
+    const q_eq = A - b * p_eq;
+
+    return { A, C, P, qd, qs, p_eq, q_eq };
+  }
+
+  function sincronizarControles() {
+    el.sliderDemanda.value = state.demandaBase;
+    if (document.activeElement !== el.inputDemanda) {
+      el.inputDemanda.value = state.demandaBase.toFixed(1);
+    }
+
+    el.sliderOferta.value = state.ofertaBase;
+    if (document.activeElement !== el.inputOferta) {
+      el.inputOferta.value = state.ofertaBase.toFixed(1);
+    }
+
+    el.sliderPrecio.value = state.precioActual;
+    if (document.activeElement !== el.inputPrecio) {
+      el.inputPrecio.value = state.precioActual.toFixed(1);
+    }
+  }
+
+  function generarRetroalimentacionTutor(origen, P, qd, qs, p_eq, q_eq) {
+    const unidad = ESCENARIOS[state.escenarioActual].unidad;
+    const diff = qd - qs;
+    let situacion = "";
+
+    if (Math.abs(diff) <= 1.5) {
+      situacion = `El mercado está en EQUILIBRIO (Qd = Qs = ${q_eq.toFixed(0)} ${unidad} a $${p_eq.toFixed(1)}). No sobra ni falta producto.`;
+    } else if (diff > 0) {
+      situacion = `Hay ESCASEZ de ${diff.toFixed(0)} ${unidad} (piden ${qd.toFixed(0)}, pero solo ofrecen ${qs.toFixed(0)}). El precio ($${P.toFixed(1)}) está bajo; tenderá a subir hacia $${p_eq.toFixed(1)}.`;
+    } else {
+      situacion = `Hay EXCEDENTE de ${Math.abs(diff).toFixed(0)} ${unidad} (ofrecen ${qs.toFixed(0)}, pero solo compran ${qd.toFixed(0)}). El precio ($${P.toFixed(1)}) es alto; tenderá a bajar hacia $${p_eq.toFixed(1)}.`;
+    }
+
+    let accion = "";
+    if (origen === "demanda") {
+      accion = "Desplazaste TODA la curva de Demanda (azul). Esto ocurre por factores externos al precio, cambiando el punto de equilibrio.";
+    } else if (origen === "oferta") {
+      accion = "Desplazaste TODA la curva de Oferta (verde). Cambiaron las condiciones de producción, moviendo el equilibrio.";
+    } else if (origen === "precio") {
+      accion = "Cambiaste el PRECIO: las curvas NO se movieron, solo se deslizaron las cantidades (Qd y Qs) sobre sus mismas rectas.";
+    } else if (origen === "equilibrio") {
+      accion = "Ajustaste el precio exactamente al cruce de las curvas donde oferta y demanda se igualan.";
+    } else {
+      accion = "Mueve los controles 1, 2 y 3 (o escribe su valor / arrastra en el gráfico) para ver cómo cambian curvas y cantidades.";
+    }
+
+    el.lblTutorTexto.textContent = `${accion} ${situacion}`;
+  }
+
+  function dibujarGrafico(origen = "resize") {
+    const { A, C, P, qd, qs, p_eq, q_eq } = calcularValores();
+
+    if (origen !== "resize") {
+      generarRetroalimentacionTutor(origen, P, qd, qs, p_eq, q_eq);
+    }
+
+    const canvas = el.canvas;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(200, Math.floor(rect.width));
+    const h = Math.max(180, Math.floor(rect.height));
+
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ctx.clearRect(0, 0, w, h);
+
+    const margin_l = 48, margin_r = 24, margin_t = 24, margin_b = 36;
+    const plot_w = w - margin_l - margin_r;
+    const plot_h = h - margin_t - margin_b;
+    const max_q = MAX_CANTIDAD;
+    const max_p = MAX_PRECIO;
+
+    state.plotGeom = { margin_l, margin_t, plot_w, plot_h, max_q, max_p };
+
+    const toPx = (q, p) => [
+      margin_l + (q / max_q) * plot_w,
+      margin_t + plot_h - (p / max_p) * plot_h
+    ];
+
+    ctx.font = "11px 'Segoe UI', sans-serif";
+
+    // Cuadrícula vertical (Cantidad)
+    for (let i = 0; i <= max_q; i += PASO_CUADRICULA) {
+      const [x] = toPx(i, 0);
+      ctx.beginPath();
+      ctx.moveTo(x, margin_t);
+      ctx.lineTo(x, margin_t + plot_h);
+      ctx.strokeStyle = "#f1f5f9";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(String(i), x, margin_t + plot_h + 6);
+    }
+
+    // Cuadrícula horizontal (Precio)
+    for (let j = 0; j <= max_p; j += PASO_CUADRICULA) {
+      const [, y] = toPx(0, j);
+      ctx.beginPath();
+      ctx.moveTo(margin_l, y);
+      ctx.lineTo(margin_l + plot_w, y);
+      ctx.strokeStyle = "#f1f5f9";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`$${j}`, margin_l - 6, y);
+    }
+
+    // Ejes principales
+    ctx.beginPath();
+    ctx.moveTo(margin_l, margin_t);
+    ctx.lineTo(margin_l, margin_t + plot_h);
+    ctx.lineTo(margin_l + plot_w, margin_t + plot_h);
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 11.5px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText("Precio ($)", margin_l, margin_t - 6);
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "top";
+    ctx.fillText("Cantidad", margin_l + plot_w, margin_t + plot_h + 21);
+
+    const b = state.pendiente;
+
+    // Curva de Demanda
+    let p1_d = 0;
+    const q1_d = Math.min(max_q, A);
+    if (A > max_q) {
+      p1_d = (A - max_q) / b;
+    }
+    const p2_d = Math.min(max_p, A / b);
+    const q2_d = Math.max(0, A - b * p2_d);
+    const [x1_d, y1_d] = toPx(q1_d, p1_d);
+    const [x2_d, y2_d] = toPx(q2_d, p2_d);
+
+    if (A > 0) {
+      ctx.beginPath();
+      ctx.moveTo(x1_d, y1_d);
+      ctx.lineTo(x2_d, y2_d);
+      ctx.strokeStyle = "#2563eb";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = "#2563eb";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("Demanda", Math.max(margin_l + 55, x1_d - 6), Math.max(margin_t + 16, y1_d - 6));
+    }
+
+    // Curva de Oferta
+    const p1_s = Math.max(0, -C / b);
+    const q1_s = Math.max(0, C + b * p1_s);
+    const p2_s = Math.min(max_p, (max_q - C) / b);
+    const q2_s = Math.min(max_q, C + b * p2_s);
+    const [x1_s, y1_s] = toPx(q1_s, p1_s);
+    const [x2_s, y2_s] = toPx(q2_s, p2_s);
+
+    if (p2_s >= p1_s) {
+      ctx.beginPath();
+      ctx.moveTo(x1_s, y1_s);
+      ctx.lineTo(x2_s, y2_s);
+      ctx.strokeStyle = "#16a34a";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = "#16a34a";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("Oferta", Math.max(margin_l + 45, x2_s - 6), Math.max(margin_t + 16, y2_s - 6));
+    }
+
+    // Punto de Equilibrio
+    if (q_eq >= 0 && q_eq <= max_q && p_eq >= 0 && p_eq <= max_p) {
+      const [xeq, yeq] = toPx(q_eq, p_eq);
+
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.2;
+
+      ctx.beginPath();
+      ctx.moveTo(margin_l, yeq);
+      ctx.lineTo(xeq, yeq);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(xeq, yeq);
+      ctx.lineTo(xeq, margin_t + plot_h);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.arc(xeq, yeq, 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`Eq ($${p_eq.toFixed(1)})`, xeq + 8, yeq - 6);
+    }
+
+    // Línea de Precio Actual y brecha Qd - Qs
+    const [, yp] = toPx(0, P);
+    const [x_qd] = toPx(Math.min(max_q, qd), P);
+    const [x_qs] = toPx(Math.min(max_q, qs), P);
+
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(margin_l, yp);
+    ctx.lineTo(margin_l + plot_w, yp);
+    ctx.strokeStyle = "#dc2626";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+
+    if (Math.abs(qd - qs) > 1.5) {
+      ctx.fillStyle = qd > qs ? "#fecaca" : "#fef08a";
+      ctx.fillRect(
+        Math.min(x_qd, x_qs),
+        yp - 5,
+        Math.abs(x_qd - x_qs),
+        10
+      );
+    }
+
+    // Punto Qd
+    ctx.beginPath();
+    ctx.arc(x_qd, yp, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#2563eb";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    ctx.fillStyle = "#2563eb";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText(`Qd=${qd.toFixed(0)}`, x_qd, yp + 8);
+
+    // Punto Qs
+    ctx.beginPath();
+    ctx.arc(x_qs, yp, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#16a34a";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
+
+    ctx.fillStyle = "#16a34a";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`Qs=${qs.toFixed(0)}`, x_qs, yp - 8);
+
+    // Actualizar indicadores de estado
+    const diff = qd - qs;
+    if (Math.abs(diff) <= 1.5) {
+      el.lblEstadoMercado.textContent = "✅ EQUILIBRIO";
+      el.lblEstadoMercado.style.color = "#16a34a";
+    } else if (diff > 0) {
+      el.lblEstadoMercado.textContent = `⚠️ ESCASEZ (-${diff.toFixed(0)})`;
+      el.lblEstadoMercado.style.color = "#dc2626";
+    } else {
+      el.lblEstadoMercado.textContent = `📦 EXCEDENTE (+${Math.abs(diff).toFixed(0)})`;
+      el.lblEstadoMercado.style.color = "#d97706";
+    }
+
+    el.lblDatosMini.textContent = `P: $${P.toFixed(1)} | Qd: ${qd.toFixed(0)} | Qs: ${qs.toFixed(0)} | Eq: $${p_eq.toFixed(1)}`;
+  }
+
+  // =========================================================================
+  // INTERACCIÓN DE ARRASTRE DIRECTO SOBRE EL CANVAS
+  // =========================================================================
+  function getCanvasCoords(e) {
+    const rect = el.canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top
+    };
+  }
+
+  function iniciarArrastre(e) {
+    if (!state.plotGeom) return;
+    const { x, y } = getCanvasCoords(e);
+    const geom = state.plotGeom;
+
+    const p_clic = ((geom.margin_t + geom.plot_h - y) / geom.plot_h) * geom.max_p;
+    const q_clic = ((x - geom.margin_l) / geom.plot_w) * geom.max_q;
+
+    const dist_p = Math.abs(p_clic - state.precioActual);
+    if (dist_p <= geom.max_p * 0.035) {
+      state.elementoArrastrado = "precio";
+      state.ultimoYArrastre = y;
+      return;
+    }
+
+    const qd_en_p = Math.max(0.0, state.demandaBase - state.pendiente * p_clic);
+    const qs_en_p = Math.max(0.0, state.ofertaBase + state.pendiente * p_clic);
+
+    const dist_d = Math.abs(q_clic - qd_en_p);
+    const dist_s = Math.abs(q_clic - qs_en_p);
+    const umbral_q = geom.max_q * 0.06;
+
+    if (dist_d <= umbral_q && dist_d <= dist_s) {
+      state.elementoArrastrado = "demanda";
+      state.ultimoXArrastre = x;
+    } else if (dist_s <= umbral_q) {
+      state.elementoArrastrado = "oferta";
+      state.ultimoXArrastre = x;
+    } else {
+      state.elementoArrastrado = null;
+    }
+  }
+
+  function moverArrastre(e) {
+    if (!state.elementoArrastrado || !state.plotGeom) return;
+    if (e.cancelable) e.preventDefault();
+
+    const { x, y } = getCanvasCoords(e);
+    const geom = state.plotGeom;
+
+    if (state.elementoArrastrado === "precio") {
+      const delta_py = state.ultimoYArrastre - y;
+      state.ultimoYArrastre = y;
+      const delta_p = (delta_py / geom.plot_h) * geom.max_p;
+      state.precioActual = Number(Math.max(MIN_PRECIO, Math.min(MAX_PRECIO_SLIDER, state.precioActual + delta_p)).toFixed(1));
+      sincronizarControles();
+      dibujarGrafico("precio");
+      return;
+    }
+
+    const delta_px = x - state.ultimoXArrastre;
+    state.ultimoXArrastre = x;
+    const delta_q = (delta_px / geom.plot_w) * geom.max_q;
+
+    if (state.elementoArrastrado === "demanda") {
+      state.demandaBase = Number(Math.max(MIN_DEMANDA, Math.min(MAX_DEMANDA, state.demandaBase + delta_q)).toFixed(1));
+      sincronizarControles();
+      dibujarGrafico("demanda");
+    } else if (state.elementoArrastrado === "oferta") {
+      state.ofertaBase = Number(Math.max(MIN_OFERTA, Math.min(MAX_OFERTA, state.ofertaBase + delta_q)).toFixed(1));
+      sincronizarControles();
+      dibujarGrafico("oferta");
+    }
+  }
+
+  function soltarArrastre() {
+    state.elementoArrastrado = null;
+    state.ultimoXArrastre = null;
+    state.ultimoYArrastre = null;
+  }
+
+  // =========================================================================
+  // LÓGICA DEL QUIZ Y EVALUACIÓN
+  // =========================================================================
+  function seleccionarPreguntas() {
+    const nivel = el.selectDificultad.value;
+    const cantidad = parseInt(el.selectCantidad.value, 10);
+    const disponibles = state.bancoPreguntas.filter(
+      q => nivel === "Todas" || q.dificultad === nivel
+    );
+
+    // Mezcla Fisher-Yates sin repetición
+    const copia = [...disponibles];
+    for (let i = copia.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copia[i], copia[j]] = [copia[j], copia[i]];
+    }
+    return copia.slice(0, Math.min(cantidad, copia.length));
+  }
+
+  function iniciarQuiz() {
+    state.idxPregunta = 0;
+    state.puntaje = 0;
+    state.respondidas = 0;
+    state.temasFallados = [];
+    state.preguntasActivas = seleccionarPreguntas();
+
+    el.selectCantidad.disabled = true;
+    el.selectDificultad.disabled = true;
+    el.btnIniciarQuiz.style.display = "none";
+    el.areaQuiz.classList.add("active");
+
+    cargarPregunta();
+    actualizarEvaluacion();
+  }
+
+  function volverAConfiguracion() {
+    el.areaQuiz.classList.remove("active");
+    el.selectCantidad.disabled = false;
+    el.selectDificultad.disabled = false;
+    el.btnIniciarQuiz.style.display = "block";
+
+    const total = parseInt(el.selectCantidad.value, 10);
+    el.barraProgreso.style.width = "0%";
+    el.lblScoreDetalle.textContent = `Aciertos: 0 / ${total}  |  Dominio: 0%`;
+    el.lblVeredicto.textContent = "ESTADO: LISTO PARA EVALUAR";
+    el.lblVeredicto.style.color = "#facc15";
+    el.lblDiagnostico.textContent = "Configura un nuevo cuestionario y presiona Iniciar.";
+  }
+
+  function cargarPregunta() {
+    state.respuestaSeleccionada = -1;
+    state.preguntaVerificada = false;
+    el.lblFeedback.textContent = "";
+    el.btnVerificar.disabled = false;
+    el.btnSiguiente.disabled = true;
+
+    const q = state.preguntasActivas[state.idxPregunta];
+    el.lblProgresoQuiz.textContent = `Pregunta ${state.idxPregunta + 1} de ${state.preguntasActivas.length}  •  Tema: ${q.tema} (${q.dificultad})`;
+    el.lblPregunta.textContent = `${state.idxPregunta + 1}. ${q.pregunta}`;
+
+    el.opcionesContainer.innerHTML = "";
+    q.opciones.forEach((opcion, idx) => {
+      const label = document.createElement("label");
+      label.className = "option-item";
+
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "quiz-opcion";
+      radio.value = idx;
+      radio.addEventListener("change", () => {
+        if (!state.preguntaVerificada) {
+          state.respuestaSeleccionada = idx;
+        }
+      });
+
+      const span = document.createElement("span");
+      span.textContent = opcion;
+
+      label.appendChild(radio);
+      label.appendChild(span);
+      el.opcionesContainer.appendChild(label);
+    });
+  }
+
+  function verificarRespuesta() {
+    if (state.respuestaSeleccionada === -1) {
+      alert("Selecciona una opción antes de verificar.");
+      return;
+    }
+    if (state.preguntaVerificada) return;
+
+    state.preguntaVerificada = true;
+    const q = state.preguntasActivas[state.idxPregunta];
+    const items = el.opcionesContainer.querySelectorAll(".option-item");
+
+    items.forEach((item, idx) => {
+      item.classList.add("disabled");
+      const radio = item.querySelector("input");
+      radio.disabled = true;
+
+      if (idx === q.correcta) {
+        item.classList.add("correct");
+      } else if (idx === state.respuestaSeleccionada) {
+        item.classList.add("incorrect");
+      }
+    });
+
+    el.btnVerificar.disabled = true;
+    state.respondidas += 1;
+
+    if (state.respuestaSeleccionada === q.correcta) {
+      state.puntaje += 1;
+      el.lblFeedback.textContent = `✅ ${q.retro_ok}`;
+      el.lblFeedback.style.color = "#15803d";
+    } else {
+      state.temasFallados.push(q.tema);
+      const motivo = q.retro_error[state.respuestaSeleccionada];
+      el.lblFeedback.textContent = `❌ Retroalimentación: ${motivo}`;
+      el.lblFeedback.style.color = "#b91c1c";
+    }
+
+    if (state.idxPregunta < state.preguntasActivas.length - 1) {
+      el.btnSiguiente.disabled = false;
+    }
+
+    actualizarEvaluacion();
+  }
+
+  function siguientePregunta() {
+    if (state.idxPregunta < state.preguntasActivas.length - 1) {
+      state.idxPregunta += 1;
+      cargarPregunta();
+    }
+  }
+
+  function actualizarEvaluacion() {
+    const total = state.preguntasActivas.length || parseInt(el.selectCantidad.value, 10);
+    const porcentaje = (state.puntaje / total) * 100;
+
+    el.barraProgreso.style.width = `${porcentaje.toFixed(0)}%`;
+    el.lblScoreDetalle.textContent = `Aciertos: ${state.puntaje} / ${total}  |  Dominio: ${porcentaje.toFixed(0)}%`;
+
+    if (state.respondidas === 0) {
+      el.lblVeredicto.textContent = "ESTADO: LISTO PARA EVALUAR";
+      el.lblVeredicto.style.color = "#facc15";
+      el.lblDiagnostico.textContent = `Explora distintos escenarios en el simulador de la izquierda y responde las ${total} preguntas para recibir tu diagnóstico.`;
+    } else if (state.respondidas < total) {
+      el.lblVeredicto.textContent = `ESTADO: EN PROGRESO (${state.respondidas}/${total} completadas)`;
+      el.lblVeredicto.style.color = "#38bdf8";
+
+      if (state.temasFallados.length > 0) {
+        const ultimoFallo = state.temasFallados[state.temasFallados.length - 1];
+        el.lblDiagnostico.textContent = `Nota parcial: ${porcentaje.toFixed(0)}%. Revisa la retroalimentación sobre '${ultimoFallo}' antes de avanzar a la siguiente pregunta.`;
+      } else {
+        el.lblDiagnostico.textContent = `¡Excelente ritmo! Llevas ${state.puntaje} de ${state.respondidas} correctas. Sigue respondiendo para completar tu evaluación.`;
+      }
+    } else {
+      if (porcentaje >= 80) {
+        el.lblVeredicto.textContent = "🏆 DIAGNÓSTICO FINAL: APRENDIZAJE LOGRADO";
+        el.lblVeredicto.style.color = "#4ade80";
+
+        if (state.puntaje === total) {
+          el.lblDiagnostico.textContent = "Dominas al 100% la diferencia entre desplazamientos de curva y movimientos por precio, así como el equilibrio y los desequilibrios.";
+        } else {
+          el.lblDiagnostico.textContent = `Aprobado con ${porcentaje.toFixed(0)}%. Solo te sugerimos practicar un poco más en el simulador el tema: '${state.temasFallados[0]}'.`;
+        }
+      } else {
+        el.lblVeredicto.textContent = "📚 DIAGNÓSTICO FINAL: REQUIERE REFUERZO PRÁCTICO";
+        el.lblVeredicto.style.color = "#f87171";
+        const temasUnicos = [...new Set(state.temasFallados)].join(", ");
+        el.lblDiagnostico.textContent = `Obtuviste ${porcentaje.toFixed(0)}%. Recomendación: mueve los deslizadores 1, 2 y 3 en el gráfico izquierdo para observar cómo funcionan: ${temasUnicos}. Luego pulsa 'Nueva ronda'.`;
+      }
+    }
+  }
+
+  // =========================================================================
+  // INICIALIZACIÓN Y EVENTOS
+  // =========================================================================
+  function bindNumberAndSlider(inputEl, sliderEl, minVal, maxVal, propName, origen) {
+    sliderEl.addEventListener("input", () => {
+      state[propName] = parseFloat(sliderEl.value);
+      inputEl.value = state[propName].toFixed(1);
+      dibujarGrafico(origen);
+    });
+
+    inputEl.addEventListener("input", () => {
+      const val = parseFloat(inputEl.value);
+      if (!Number.isNaN(val) && val >= minVal && val <= maxVal) {
+        state[propName] = Number(val.toFixed(1));
+        sliderEl.value = state[propName];
+        dibujarGrafico(origen);
+      }
+    });
+
+    const clampOnCommit = () => {
+      let val = parseFloat(inputEl.value);
+      if (Number.isNaN(val)) {
+        val = state[propName];
+      }
+      val = Math.max(minVal, Math.min(maxVal, val));
+      state[propName] = Number(val.toFixed(1));
+      inputEl.value = state[propName].toFixed(1);
+      sliderEl.value = state[propName];
+      dibujarGrafico(origen);
+    };
+
+    inputEl.addEventListener("change", clampOnCommit);
+    inputEl.addEventListener("blur", clampOnCommit);
+  }
+
+  function init() {
+    state.bancoPreguntas = construirBancoPreguntas();
+
+    // Poblar escenarios
+    Object.keys(ESCENARIOS).forEach(nombre => {
+      const opt = document.createElement("option");
+      opt.value = nombre;
+      opt.textContent = nombre;
+      el.selectEscenario.appendChild(opt);
+    });
+
+    el.selectEscenario.addEventListener("change", () => {
+      state.escenarioActual = el.selectEscenario.value;
+      const esc = ESCENARIOS[state.escenarioActual];
+      el.descDemanda.textContent = esc.demanda_desc;
+      el.descOferta.textContent = esc.oferta_desc;
+      dibujarGrafico("escenario");
+    });
+
+    bindNumberAndSlider(el.inputDemanda, el.sliderDemanda, MIN_DEMANDA, MAX_DEMANDA, "demandaBase", "demanda");
+    bindNumberAndSlider(el.inputOferta, el.sliderOferta, MIN_OFERTA, MAX_OFERTA, "ofertaBase", "oferta");
+    bindNumberAndSlider(el.inputPrecio, el.sliderPrecio, MIN_PRECIO, MAX_PRECIO_SLIDER, "precioActual", "precio");
+
+    el.btnEquilibrio.addEventListener("click", () => {
+      const { p_eq } = calcularValores();
+      state.precioActual = Number(Math.max(MIN_PRECIO, Math.min(MAX_PRECIO_SLIDER, p_eq)).toFixed(1));
+      sincronizarControles();
+      dibujarGrafico("equilibrio");
+    });
+
+    el.btnReiniciar.addEventListener("click", () => {
+      state.demandaBase = 100.0;
+      state.ofertaBase = 20.0;
+      state.precioActual = 40.0;
+      sincronizarControles();
+      dibujarGrafico("inicio");
+    });
+
+    // Eventos del Canvas
+    el.canvas.addEventListener("mousedown", iniciarArrastre);
+    window.addEventListener("mousemove", moverArrastre);
+    window.addEventListener("mouseup", soltarArrastre);
+
+    el.canvas.addEventListener("touchstart", iniciarArrastre, { passive: false });
+    window.addEventListener("touchmove", moverArrastre, { passive: false });
+    window.addEventListener("touchend", soltarArrastre);
+
+    window.addEventListener("resize", () => dibujarGrafico("resize"));
+
+    // Eventos del Quiz
+    el.selectCantidad.addEventListener("change", actualizarEvaluacion);
+    el.btnIniciarQuiz.addEventListener("click", iniciarQuiz);
+    el.btnVerificar.addEventListener("click", verificarRespuesta);
+    el.btnSiguiente.addEventListener("click", siguientePregunta);
+    el.btnNuevaRonda.addEventListener("click", volverAConfiguracion);
+
+    // Arranque inicial
+    sincronizarControles();
+    dibujarGrafico("inicio");
+    actualizarEvaluacion();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
